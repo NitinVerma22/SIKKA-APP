@@ -105,7 +105,13 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
         centerTitle: true,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF1E293B), size: 20),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/tournaments');
+            }
+          },
         ),
         title: Column(
           children: [

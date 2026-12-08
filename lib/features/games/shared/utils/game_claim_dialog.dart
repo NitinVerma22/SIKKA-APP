@@ -31,28 +31,33 @@ class GameClaimDialog {
     final activeTournId = ref.read(activeTournamentIdProvider) ?? TournamentSessionTracker.activeTournamentId;
     final bool isTournamentMode = (isTournament == true) || (activeTournId != null && activeTournId.isNotEmpty);
 
+    // Capture Riverpod dependencies synchronously before any async gap or dialog closes
+    final userService = ref.read(userServiceProvider);
+    final syncCoordinator = ref.read(syncCoordinatorProvider);
+    final win600Notifier = ref.read(win600Provider.notifier);
+    final String cachedUserId = ref.read(userProvider).userData?['id'] as String? ?? '';
+
     final onCompleteClaim = () async {
       if (sessionId == null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(
-                context.tr('game_session_not_found_err', selectedLanguage))));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(
+                  context.tr('game_session_not_found_err', selectedLanguage))));
+        }
         if (onCancel != null) onCancel();
         return;
       }
       await Future.delayed(const Duration(milliseconds: 1500));
-      final result = await ref
-          .read(userServiceProvider)
-          .endGameSession(sessionId, coinsEarned: 50);
+      final result = await userService.endGameSession(sessionId, coinsEarned: 50);
       if (result != null && result['success'] == true) {
         final int coinsWon = result['coinsEarned'] ?? 0;
-        ref
-            .read(syncCoordinatorProvider)
-            .triggerSync([SyncEvent.balanceChanged]);
-        await ref.read(win600Provider.notifier).incrementGullak();
+        syncCoordinator.triggerSync([SyncEvent.balanceChanged]);
+        await win600Notifier.incrementGullak();
         onClaimCompleted();
-        if (context.mounted)
+        if (context.mounted) {
           _showPostClaimDialog(
               context, coinsWon, onContinue, onExit, selectedLanguage);
+        }
       } else {
         if (context.mounted) {
           String err = selectedLanguage == 'Hindi'
@@ -68,47 +73,53 @@ class GameClaimDialog {
 
     final showDirectClaimLoaderAndClaim = () async {
       if (sessionId == null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(
-                context.tr('game_session_not_found_err', selectedLanguage))));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(
+                  context.tr('game_session_not_found_err', selectedLanguage))));
+        }
         if (onCancel != null) onCancel();
         return;
       }
+      if (!context.mounted) return;
+      BuildContext? loaderCtx;
       showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (loadingContext) => Center(
-          child: Card(
-            color: const Color(0xFF1E1E2E),
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const CircularProgressIndicator(color: AppColors.primary),
-                const SizedBox(height: 16),
-                Text(context.tr('closing_session_wait', selectedLanguage),
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold)),
-              ]),
+        builder: (loadingContext) {
+          loaderCtx = loadingContext;
+          return Center(
+            child: Card(
+              color: const Color(0xFF1E1E2E),
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const CircularProgressIndicator(color: AppColors.primary),
+                  const SizedBox(height: 16),
+                  Text(context.tr('closing_session_wait', selectedLanguage),
+                      style: const TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.bold)),
+                ]),
+              ),
             ),
-          ),
-        ),
+          );
+        },
       );
       try {
         await Future.delayed(const Duration(milliseconds: 1500));
-        final result = await ref
-            .read(userServiceProvider)
-            .endGameSession(sessionId, coinsEarned: 25);
-        if (context.mounted) Navigator.of(context).pop();
+        final result = await userService.endGameSession(sessionId, coinsEarned: 25);
+        if (loaderCtx != null && loaderCtx!.mounted && Navigator.of(loaderCtx!).canPop()) {
+          Navigator.of(loaderCtx!).pop();
+        }
         if (result != null && result['success'] == true) {
           final int coinsWon = result['coinsEarned'] ?? 0;
-          ref
-              .read(syncCoordinatorProvider)
-              .triggerSync([SyncEvent.balanceChanged]);
-          await ref.read(win600Provider.notifier).incrementGullak();
+          syncCoordinator.triggerSync([SyncEvent.balanceChanged]);
+          await win600Notifier.incrementGullak();
           onClaimCompleted();
-          if (context.mounted)
+          if (context.mounted) {
             _showPostClaimDialog(
                 context, coinsWon, onContinue, onExit, selectedLanguage);
+          }
         } else {
           if (context.mounted) {
             String err = selectedLanguage == 'Hindi'
@@ -122,8 +133,10 @@ class GameClaimDialog {
           if (onCancel != null) onCancel();
         }
       } catch (e) {
+        if (loaderCtx != null && loaderCtx!.mounted && Navigator.of(loaderCtx!).canPop()) {
+          Navigator.of(loaderCtx!).pop();
+        }
         if (context.mounted) {
-          Navigator.of(context).pop();
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text('Error: $e')));
         }
@@ -265,8 +278,7 @@ class GameClaimDialog {
                       if (onCancel != null) onCancel();
                       return;
                     }
-                    final userId =
-                        ref.read(userProvider).userData?['id'] as String? ?? '';
+                    final userId = cachedUserId;
                     if (adType == 'interstitial') {
                       AdService.instance
                           .showInterstitialAd(onAdDismissed: onCompleteClaim);

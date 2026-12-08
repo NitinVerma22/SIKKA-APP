@@ -3,7 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 class GameNotifications {
   static void showCoinUpdate(BuildContext context, String message, {bool isPenalty = false}) {
-    final overlay = Overlay.of(context);
+    if (!context.mounted) return;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
     final overlayEntry = OverlayEntry(
       builder: (context) => _TopRightNotification(
         message: message,
@@ -22,7 +24,9 @@ class GameNotifications {
   }
 
   static void showChatNotification(BuildContext context, String title, String body, {VoidCallback? onTap}) {
-    final overlay = Overlay.of(context);
+    if (!context.mounted) return;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
     late OverlayEntry overlayEntry;
     overlayEntry = OverlayEntry(
       builder: (context) => _TopChatNotificationBanner(

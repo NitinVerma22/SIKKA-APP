@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sikkaplay/core/ads/ad_service.dart';
 import 'package:sikkaplay/routes/app_router.dart';
 
 /// Tracks shell/tab locations so system back can walk Home → A → B → C
@@ -33,6 +34,44 @@ String? currentLocationOf(BuildContext context) {
 class AppNavigator {
   AppNavigator._();
 
+  static bool _isShowingScratchExitInterstitial = false;
+
+  /// Shows an interstitial ad before executing [onProceed], guarded against double triggers.
+  static void runWithScratchExitInterstitial(
+    BuildContext context,
+    VoidCallback onProceed,
+  ) {
+    if (_isShowingScratchExitInterstitial) {
+      onProceed();
+      return;
+    }
+    _isShowingScratchExitInterstitial = true;
+    AdService.instance.showInterstitialAd(
+      allowFastDismiss: true,
+      onAdDismissed: () {
+        _isShowingScratchExitInterstitial = false;
+        if (context.mounted) {
+          onProceed();
+        }
+      },
+    );
+  }
+
+  static bool _interceptLeavingScratch(
+    BuildContext context,
+    String destination,
+    VoidCallback onProceed,
+  ) {
+    final loc = currentLocationOf(context);
+    if (loc == '/home/scratch_win' &&
+        destination != '/home/scratch_win' &&
+        !_isShowingScratchExitInterstitial) {
+      runWithScratchExitInterstitial(context, onProceed);
+      return true;
+    }
+    return false;
+  }
+
   /// Replace to [location] and record it on the back stack.
   static void go(
     BuildContext context,
@@ -40,6 +79,12 @@ class AppNavigator {
     String location, {
     Object? extra,
   }) {
+    if (_interceptLeavingScratch(context, location, () {
+      _record(ref, location);
+      context.go(location, extra: extra);
+    })) {
+      return;
+    }
     _record(ref, location);
     context.go(location, extra: extra);
   }
@@ -55,7 +100,27 @@ class AppNavigator {
       go(context, ref, location, extra: extra);
       return;
     }
+    if (_interceptLeavingScratch(context, location, () {
+      context.push(location, extra: extra);
+    })) {
+      return;
+    }
     context.push(location, extra: extra);
+  }
+
+  /// Safely pops the current route if possible; otherwise falls back to [fallbackRoute].
+  static void safePop(
+    BuildContext context, {
+    String fallbackRoute = '/home',
+  }) {
+    if (!context.mounted) return;
+    if (context.canPop()) {
+      context.pop();
+    } else if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      context.go(fallbackRoute);
+    }
   }
 
   /// Auth / splash style jumps that clear history.
@@ -75,6 +140,13 @@ class AppNavigator {
     String location, {
     Object? extra,
   }) {
+    if (_interceptLeavingScratch(context, location, () {
+      final container = ProviderScope.containerOf(context);
+      _recordWithContainer(container, location);
+      context.go(location, extra: extra);
+    })) {
+      return;
+    }
     final container = ProviderScope.containerOf(context);
     _recordWithContainer(container, location);
     context.go(location, extra: extra);
@@ -87,6 +159,11 @@ class AppNavigator {
   }) {
     if (isShellTabLocation(location)) {
       goWithContainer(context, location, extra: extra);
+      return;
+    }
+    if (_interceptLeavingScratch(context, location, () {
+      context.push(location, extra: extra);
+    })) {
       return;
     }
     context.push(location, extra: extra);

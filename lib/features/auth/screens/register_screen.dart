@@ -209,53 +209,49 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         referralCode: _referralController.text.trim().isEmpty ? null : _referralController.text.trim(),
       );
 
+      if (!mounted) return;
       setState(() => _isLoading = false);
 
-      if (result['success'] == true && mounted) {
+      if (result['success'] == true) {
         AppNavigator.resetTo(context, ref, '/home');
-      } else if (mounted) {
-        final errorMsg = result['error'] ?? context.tr('registration_failed_msg', selectedLanguage);
-        ScaffoldMessenger.of(context).showSnackBar(
+      } else {
+        final errorMsg = (result['error'] as String?) ?? context.tr('registration_failed_msg', selectedLanguage);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(content: Text(errorMsg)),
         );
       }
     } else {
+      if (!mounted) return;
       setState(() => _isLoading = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(otpResult['error'] ?? 'Invalid OTP')),
-        );
-      }
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text((otpResult['error'] as String?) ?? 'Invalid OTP')),
+      );
     }
   }
 
   void _handleGoogleLogin() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     final result = await _authService.signInWithGoogle();
+    if (!mounted) return;
     setState(() => _isLoading = false);
 
-    if (result['success']) {
+    if (result['success'] == true) {
       if (result['action'] == 'REQUIRE_PROFILE_COMPLETION') {
-        if (mounted) {
-          context.push('/complete_profile', extra: {
-            'firebaseUid': result['firebaseUid'],
-            'email': result['email'],
-            'name': result['name'],
-          });
-        }
+        context.push('/complete_profile', extra: {
+          'firebaseUid': result['firebaseUid'],
+          'email': result['email'],
+          'name': result['name'],
+        });
       } else {
-        if (mounted) {
-          AppNavigator.resetTo(context, ref, '/home');
-        }
+        AppNavigator.resetTo(context, ref, '/home');
       }
     } else {
-      if (mounted) {
-        final selectedLanguage = ref.read(languageProvider);
-        String errorMsg = result['error'] ?? context.tr('google_login_failed_msg', selectedLanguage);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(errorMsg), backgroundColor: Colors.orange),
-        );
-      }
+      final selectedLanguage = ref.read(languageProvider);
+      String errorMsg = (result['error'] as String?) ?? context.tr('google_login_failed_msg', selectedLanguage);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(errorMsg), backgroundColor: Colors.orange),
+      );
     }
   }
 
@@ -615,6 +611,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       Image.network(
                         'https://img.icons8.com/color/48/000000/google-logo.png',
                         height: 24,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.g_mobiledata_rounded,
+                          size: 28,
+                          color: AppColors.primary,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Text(

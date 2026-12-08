@@ -644,6 +644,7 @@ class _WaterSortGameScreenState extends ConsumerState<WaterSortGameScreen> with 
 
                         if (milestone != null && milestone.checkpoints.containsKey(widget.levelNumber)) {
                           final coins = milestone.checkpoints[widget.levelNumber]!;
+                          final userNotifier = ref.read(userProvider.notifier);
                           await AdService.instance.showMilestoneCheckpointDialog(
                             context: context,
                             coins: coins,
@@ -658,7 +659,8 @@ class _WaterSortGameScreenState extends ConsumerState<WaterSortGameScreen> with 
                                   sessionId: _sessionId,
                                 );
                                 await UserService().recordAdImpression('milestone_checkpoint', 'admob', coinsAwarded: coins);
-                                ref.read(userProvider.notifier).addDirectCoins(coins);
+                                userNotifier.addDirectCoins(coins);
+                                if (!mounted) return;
                                 GameNotifications.showCoinUpdate(context, "+$coins Sikka");
                                 proceedToNextLevel();
                               },

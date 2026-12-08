@@ -38,6 +38,7 @@ class HomeState {
   final int streakResumeCost;
   final int skippedDaysCount;
   final int streakBeforeSkip;
+  final Map<String, dynamic>? scratchWinConfig;
 
   HomeState({
     this.isLoading = false,
@@ -62,6 +63,7 @@ class HomeState {
     this.streakResumeCost = 0,
     this.skippedDaysCount = 0,
     this.streakBeforeSkip = 0,
+    this.scratchWinConfig,
   });
 
   HomeState copyWith({
@@ -87,6 +89,7 @@ class HomeState {
     int? streakResumeCost,
     int? skippedDaysCount,
     int? streakBeforeSkip,
+    Map<String, dynamic>? scratchWinConfig,
   }) {
     return HomeState(
       isLoading: isLoading ?? this.isLoading,
@@ -111,6 +114,7 @@ class HomeState {
       streakResumeCost: streakResumeCost ?? this.streakResumeCost,
       skippedDaysCount: skippedDaysCount ?? this.skippedDaysCount,
       streakBeforeSkip: streakBeforeSkip ?? this.streakBeforeSkip,
+      scratchWinConfig: scratchWinConfig ?? this.scratchWinConfig,
     );
   }
 
@@ -144,6 +148,7 @@ class HomeState {
       'streakResumeCost': streakResumeCost,
       'skippedDaysCount': skippedDaysCount,
       'streakBeforeSkip': streakBeforeSkip,
+      'scratchWinConfig': scratchWinConfig,
     };
   }
 
@@ -178,6 +183,9 @@ class HomeState {
       streakResumeCost: json['streakResumeCost'] ?? 0,
       skippedDaysCount: json['skippedDaysCount'] ?? 0,
       streakBeforeSkip: json['streakBeforeSkip'] ?? 0,
+      scratchWinConfig: json['scratchWinConfig'] is Map
+          ? Map<String, dynamic>.from(json['scratchWinConfig'])
+          : null,
     );
   }
 }

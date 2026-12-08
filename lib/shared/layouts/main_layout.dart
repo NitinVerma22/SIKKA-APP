@@ -52,6 +52,7 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
     WidgetsBinding.instance.addObserver(this);
     _initGlobalSocket();
     unawaited(_consumePendingRoutes());
+    unawaited(_preloadFriendsFromDisk());
     
     Connectivity().checkConnectivity().then((results) {
       if (mounted) {
@@ -87,18 +88,7 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // 1. Pending tournament route
-      final tournamentId = prefs.getString('pending_tournament_route')?.trim();
-      if (tournamentId != null && tournamentId.isNotEmpty) {
-        await prefs.remove('pending_tournament_route');
-        if (mounted) {
-          GoRouter.of(context).push('/tournaments/$tournamentId');
-          debugPrint('[MainLayout] Consumed pending tournament: $tournamentId');
-          return;
-        }
-      }
-
-      // 2. Pending chat route
+      // 1. Pending chat route (Highest priority: opens friend's chat immediately)
       final raw = prefs.getString('pending_chat_route');
       if (raw != null && raw.isNotEmpty) {
         await prefs.remove('pending_chat_route');
@@ -110,18 +100,23 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
             final partnerName = data['partnerName']?.toString().trim().isNotEmpty == true
                 ? data['partnerName'].toString()
                 : 'Sikka Games Friend';
-            final partnerAvatar = data['senderAvatar']?.toString() ?? '';
-            final effectiveChannel = partnerId.isNotEmpty ? 'friend-chat-$partnerId' : channelName;
+            final partnerAvatar = data['senderAvatar']?.toString() ?? data['partnerAvatar']?.toString() ?? '';
 
-            GoRouter.of(context).push('/playground/studio', extra: {
-              'channelName': effectiveChannel,
-              'agoraToken': effectiveChannel,
-              'partnerId': partnerId,
-              'partnerName': partnerName,
-              'partnerUsername': '',
-              'partnerAvatar': partnerAvatar,
-            });
-            debugPrint('[MainLayout] Consumed pending chat for partner: $partnerId');
+            if (partnerId.isNotEmpty) {
+              final effectiveChannel = channelName.isNotEmpty ? channelName : 'friend-chat-$partnerId';
+              GoRouter.of(context).push('/playground/studio', extra: {
+                'channelName': effectiveChannel,
+                'agoraToken': effectiveChannel,
+                'partnerId': partnerId,
+                'partnerName': partnerName,
+                'partnerUsername': '',
+                'partnerAvatar': partnerAvatar,
+              });
+              debugPrint('[MainLayout] Consumed pending chat for partner: $partnerId');
+            } else {
+              GoRouter.of(context).push('/playground/friends');
+              debugPrint('[MainLayout] Consumed pending chat portal');
+            }
             return;
           } catch (e) {
             debugPrint('[MainLayout] Error parsing pending chat route: $e');
@@ -129,12 +124,31 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
         }
       }
 
-      // 3. Pending general route
+      // 2. Pending tournament route
+      final tournamentId = prefs.getString('pending_tournament_route')?.trim();
+      if (tournamentId != null && tournamentId.isNotEmpty) {
+        await prefs.remove('pending_tournament_route');
+        if (mounted) {
+          if (tournamentId == 'hub' || tournamentId.isEmpty) {
+            GoRouter.of(context).push('/tournaments');
+          } else {
+            GoRouter.of(context).push('/tournaments/$tournamentId');
+          }
+          debugPrint('[MainLayout] Consumed pending tournament: $tournamentId');
+          return;
+        }
+      }
+
+      // 3. Pending general route (Wallet, My Network, Games, Scratch, Offers, Home)
       final generalRoute = prefs.getString('pending_general_route')?.trim();
       if (generalRoute != null && generalRoute.isNotEmpty) {
         await prefs.remove('pending_general_route');
         if (mounted) {
-          GoRouter.of(context).push(generalRoute);
+          if (generalRoute == '/home') {
+            GoRouter.of(context).go('/home');
+          } else {
+            GoRouter.of(context).push(generalRoute);
+          }
           debugPrint('[MainLayout] Consumed pending general route: $generalRoute');
           return;
         }
@@ -351,11 +365,32 @@ class _MainLayoutState extends ConsumerState<MainLayout> with WidgetsBindingObse
     return 0;
   }
 
+  Future<void> _preloadFriendsFromDisk() async {
+    try {
+      if (ref.read(globalFriendsListProvider).isEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        final cached = prefs.getString('cached_friends_portal_list');
+        if (cached != null && cached.isNotEmpty) {
+          final list = json.decode(cached);
+          if (list is List && list.isNotEmpty && mounted) {
+            ref.read(globalFriendsListProvider.notifier).state = list;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error preloading friends disk cache: $e');
+    }
+  }
+
   void _onItemTapped(int index, WidgetRef ref) async {
     // Asynchronously refresh corresponding tab data silently in background to keep transitions buttery smooth
     if (index == 0) {
       ref.read(homeProvider.notifier).refresh(silent: true);
       ref.read(userProvider.notifier).refresh(silent: true);
+    } else if (index == 3) {
+      if (ref.read(globalFriendsListProvider).isEmpty) {
+        _fetchFriendsAndCheckMessages();
+      }
     } else if (index == 4) {
       ref.read(userProvider.notifier).refresh(silent: true);
     }

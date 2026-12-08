@@ -11,7 +11,7 @@ import 'package:sikkaplay/routes/app_router.dart';
 class UserService {
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
 
-  Future<http.Response> _sendRequest(String method, String path, {Map<String, dynamic>? body, Map<String, String>? extraHeaders, String? overrideUrl}) async {
+  Future<http.Response> _sendRequest(String method, String path, {Map<String, dynamic>? body, Map<String, String>? extraHeaders, String? overrideUrl, Duration timeout = const Duration(seconds: 25)}) async {
     final token = await _secureStorage.read(key: 'jwt_token');
     if (token == null) throw Exception('No token found');
     final headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'};
@@ -20,11 +20,11 @@ class UserService {
     final uri = Uri.parse(urlStr);
     late http.Response response;
     if (method == 'POST') {
-      response = await http.post(uri, headers: headers, body: jsonEncode(body)).timeout(const Duration(seconds: 25));
+      response = await http.post(uri, headers: headers, body: jsonEncode(body)).timeout(timeout);
     } else if (method == 'PUT') {
-      response = await http.put(uri, headers: headers, body: jsonEncode(body)).timeout(const Duration(seconds: 25));
+      response = await http.put(uri, headers: headers, body: jsonEncode(body)).timeout(timeout);
     } else {
-      response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 25));
+      response = await http.get(uri, headers: headers).timeout(timeout);
     }
     if (response.statusCode == 403) {
       try {
@@ -67,7 +67,7 @@ class UserService {
 
   Future<String?> updateProfilePicture(String base64Image) async {
     try {
-      final response = await _sendRequest('PUT', '/avatar', body: {'imageBase64': base64Image});
+      final response = await _sendRequest('PUT', '/avatar', body: {'imageBase64': base64Image}, timeout: const Duration(seconds: 45));
       if (response.statusCode == 200) return jsonDecode(response.body)['avatarUrl'] as String?;
       throw Exception('Server returned ${response.statusCode}: ${response.body}');
     } catch (e) { print('Error updating profile picture: $e'); throw Exception(e.toString()); }
@@ -140,4 +140,8 @@ class UserService {
   Future<bool> recordAdImpression(String adType, String adNetwork, {int coinsAwarded = 0, String? externalTxId}) async { try { final response = await _sendRequest('POST', '/ad-impression', body: {'adType': adType, 'adNetwork': adNetwork, 'coinsAwarded': coinsAwarded, if (externalTxId != null) 'externalTxId': externalTxId}); return response.statusCode == 200; } catch (e) { print('Error recording ad impression: $e'); return false; } }
   Future<Map<String, dynamic>?> incrementGullak() async { try { final response = await _sendRequest('POST', '/gullak/increment', body: {}); if (response.statusCode == 200) return jsonDecode(response.body); return null; } catch (e) { print('Error incrementing gullak: $e'); return null; } }
   Future<Map<String, dynamic>?> claimGullakReward() async { try { final response = await _sendRequest('POST', '/gullak/claim', body: {}); if (response.statusCode == 200) return jsonDecode(response.body); return null; } catch (e) { print('Error claiming gullak reward: $e'); return null; } }
+  Future<List<Map<String, dynamic>>?> getReviewTasks() async { try { final response = await _sendRequest('GET', '/review-tasks'); if (response.statusCode == 200) { final data = jsonDecode(response.body); if (data['success'] == true && data['tasks'] != null) return List<Map<String, dynamic>>.from(data['tasks']); } return null; } catch (e) { print('Error fetching review tasks: $e'); return null; } }
+  Future<(bool, String?)> submitReviewProof(String taskId, String screenshotBase64) async { try { final response = await _sendRequest('POST', '/review-tasks/submit', body: {'taskId': taskId, 'screenshotBase64': screenshotBase64}); final data = jsonDecode(response.body); if (response.statusCode == 200 && data['success'] == true) return (true, data['message']?.toString()); return (false, data['error']?.toString() ?? 'Failed to submit proof'); } catch (e) { print('Error submitting review proof: $e'); return (false, 'Network error: $e'); } }
+  Future<Map<String, dynamic>?> getScratchCards() async { try { final response = await _sendRequest('GET', '/scratch-cards'); if (response.statusCode == 200) { final data = jsonDecode(response.body); if (data['success'] == true) return Map<String, dynamic>.from(data); } return null; } catch (e) { print('Error fetching scratch cards: $e'); return null; } }
+  Future<Map<String, dynamic>> claimScratchCard(int cardIndex) async { try { final response = await _sendRequest('POST', '/scratch-cards/claim', body: {'cardIndex': cardIndex}); final data = jsonDecode(response.body); if (response.statusCode == 200 && data['success'] == true) return {'success': true, ...data}; return {'success': false, ...(data is Map<String, dynamic> ? data : {}), 'error': data['error']?.toString() ?? 'Failed to claim scratch card'}; } catch (e) { print('Error claiming scratch card: $e'); return {'success': false, 'error': 'Network error: $e'}; } }
 }

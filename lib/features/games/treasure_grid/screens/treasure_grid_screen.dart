@@ -61,11 +61,15 @@ class _TreasureGridScreenState extends ConsumerState<TreasureGridScreen> {
   bool _isSessionLoading = true;
   bool _isPaused = false;
   bool _isWaitingForPlayAgain = false;
+  ActiveTournamentNotifier? _activeTournamentNotifier;
+  HomeNotifier? _homeNotifier;
 
   @override
   void initState() {
     super.initState();
     GameAudio.init();
+    _activeTournamentNotifier = ref.read(activeTournamentIdProvider.notifier);
+    _homeNotifier = ref.read(homeProvider.notifier);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final prefs = await SharedPreferences.getInstance();
@@ -201,10 +205,14 @@ class _TreasureGridScreenState extends ConsumerState<TreasureGridScreen> {
 
     _gameTimer?.cancel();
     _gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || _isPaused) return;
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_isPaused) return;
       _elapsedSeconds++;
       if (_elapsedSeconds > 0 && _elapsedSeconds % 60 == 0) {
-        ref.read(homeProvider.notifier).incrementGamesTime();
+        _homeNotifier?.incrementGamesTime();
       }
     });
   }
@@ -212,10 +220,14 @@ class _TreasureGridScreenState extends ConsumerState<TreasureGridScreen> {
   void _resumeGame() {
     _gameTimer?.cancel();
     _gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || _isPaused) return;
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_isPaused) return;
       _elapsedSeconds++;
       if (_elapsedSeconds > 0 && _elapsedSeconds % 60 == 0) {
-        ref.read(homeProvider.notifier).incrementGamesTime();
+        _homeNotifier?.incrementGamesTime();
       }
     });
   }
@@ -270,7 +282,13 @@ class _TreasureGridScreenState extends ConsumerState<TreasureGridScreen> {
   @override
   void dispose() {
     if (widget.isTournament) {
-      ref.read(activeTournamentIdProvider.notifier).clear();
+      TournamentSessionTracker.clear();
+      final notifier = _activeTournamentNotifier;
+      Future.microtask(() {
+        try {
+          notifier?.clear();
+        } catch (_) {}
+      });
     }
     GameAudio.stopAll();
     _gameTimer?.cancel();
@@ -594,25 +612,26 @@ class _TreasureGridScreenState extends ConsumerState<TreasureGridScreen> {
             });
           }
           WidgetsBinding.instance.addPostFrameCallback((_) async {
+            if (!mounted) return;
+            final userService = ref.read(userServiceProvider);
             final prefs = await SharedPreferences.getInstance();
             await prefs.remove('saved_session_treasure_grid');
             await prefs.remove('saved_coins_treasure_grid');
             await prefs.remove('saved_time_treasure_grid');
 
-            final session = await ref.read(userServiceProvider).startGameSession('treasure_grid');
+            final session = await userService.startGameSession('treasure_grid');
+            if (!mounted) return;
             if (session != null) {
-              if (mounted) {
-                setState(() {
-                  _sessionId = session;
-                  _isSessionLoading = false;
-                });
-                _startGame();
-              }
+              setState(() {
+                _sessionId = session;
+                _isSessionLoading = false;
+              });
+              _startGame();
               await prefs.setString('saved_session_treasure_grid', session);
               await prefs.setInt('saved_coins_treasure_grid', 0);
               await prefs.setInt('saved_time_treasure_grid', DateTime.now().millisecondsSinceEpoch);
             } else {
-              if (mounted) {
+              if (Navigator.of(context).canPop()) {
                 Navigator.of(context).pop();
               }
             }

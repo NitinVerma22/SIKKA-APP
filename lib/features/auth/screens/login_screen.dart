@@ -34,7 +34,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void _handleLogin() async {
     final selectedLanguage = ref.read(languageProvider);
     if (_phoneController.text.isEmpty || _passwordController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(content: Text(context.tr('please_fill_all', selectedLanguage))),
       );
       return;
@@ -47,76 +47,69 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       password: _passwordController.text,
     );
 
-    if (mounted) setState(() => _isLoading = false);
+    if (!mounted) return;
+    setState(() => _isLoading = false);
 
-    if (result != null && result['success'] == true) {
-      if (mounted) {
-        // Force refresh providers so new user's data loads fresh
+    if (result['success'] == true) {
+      // Force refresh providers so new user's data loads fresh
+      ref.invalidate(userProvider);
+      ref.invalidate(homeProvider);
+      AppNavigator.resetTo(context, ref, '/home');
+    } else {
+      String errorMsg = (result['error'] as String?) ?? context.tr('login_failed_msg', selectedLanguage);
+      
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(errorMsg),
+          backgroundColor: errorMsg.contains('registered') ? Colors.redAccent : Colors.orange,
+          action: errorMsg.contains('registered')
+              ? SnackBarAction(
+                  label: context.tr('register_now_action', selectedLanguage),
+                  textColor: Colors.white,
+                  onPressed: () {
+                    if (mounted && context.mounted) {
+                      context.push('/register');
+                    }
+                  },
+                )
+              : null,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    }
+  }
+
+  void _handleGoogleLogin() async {
+    if (!mounted) return;
+    setState(() => _isLoading = true);
+    
+    final result = await _authService.signInWithGoogle();
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    if (result['success'] == true) {
+      if (result['action'] == 'REQUIRE_PROFILE_COMPLETION') {
+        context.push('/complete_profile', extra: {
+          'firebaseUid': result['firebaseUid'],
+          'email': result['email'],
+          'name': result['name'],
+        });
+      } else {
         ref.invalidate(userProvider);
         ref.invalidate(homeProvider);
         AppNavigator.resetTo(context, ref, '/home');
       }
     } else {
-      if (mounted) {
-        String errorMsg = (result != null ? result['error'] : null) ?? context.tr('login_failed_msg', selectedLanguage);
-        
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(errorMsg),
-            backgroundColor: errorMsg.contains('registered') ? Colors.redAccent : Colors.orange,
-            action: errorMsg.contains('registered')
-                ? SnackBarAction(
-                    label: context.tr('register_now_action', selectedLanguage),
-                    textColor: Colors.white,
-                    onPressed: () {
-                      if (context.mounted) {
-                        context.push('/register');
-                      }
-                    },
-                  )
-                : null,
-            duration: const Duration(seconds: 4),
-          ),
-        );
-      }
-    }
-  }
-
-  void _handleGoogleLogin() async {
-    setState(() => _isLoading = true);
-    
-    final result = await _authService.signInWithGoogle();
-
-    setState(() => _isLoading = false);
-
-    if (result['success']) {
-      if (result['action'] == 'REQUIRE_PROFILE_COMPLETION') {
-        if (mounted) {
-          context.push('/complete_profile', extra: {
-            'firebaseUid': result['firebaseUid'],
-            'email': result['email'],
-            'name': result['name'],
-          });
-        }
-      } else {
-        if (mounted) {
-          ref.invalidate(userProvider);
-          ref.invalidate(homeProvider);
-          AppNavigator.resetTo(context, ref, '/home');
-        }
-      }
-    } else {
-      if (mounted) {
-        final selectedLanguage = ref.read(languageProvider);
-        String errorMsg = result['error'] ?? context.tr('google_login_failed_msg', selectedLanguage);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(errorMsg),
-            backgroundColor: Colors.orange,
-            duration: const Duration(seconds: 4),
-          ),
-        );
-      }
+      final selectedLanguage = ref.read(languageProvider);
+      String errorMsg = (result['error'] as String?) ?? context.tr('google_login_failed_msg', selectedLanguage);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(errorMsg),
+          backgroundColor: Colors.orange,
+          duration: const Duration(seconds: 4),
+        ),
+      );
     }
   }
 
@@ -295,6 +288,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     Image.network(
                       'https://img.icons8.com/color/48/000000/google-logo.png',
                       height: 24,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.g_mobiledata_rounded,
+                        size: 28,
+                        color: AppColors.primary,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     const Text(

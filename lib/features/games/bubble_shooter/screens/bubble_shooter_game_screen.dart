@@ -183,6 +183,7 @@ class _BubbleShooterGameScreenState extends ConsumerState<BubbleShooterGameScree
   }
 
   void _initGame() {
+    if (!mounted) return;
     final size = MediaQuery.of(context).size;
     shooterX = size.width / 2;
 
@@ -457,7 +458,8 @@ class _BubbleShooterGameScreenState extends ConsumerState<BubbleShooterGameScree
   }
 
   Future<void> _onLevelComplete() async {
-    
+    if (gameWon || !mounted) return;
+    final userNotifier = ref.read(userProvider.notifier);
     setState(() {
       gameWon = true;
       _isClaiming = true;
@@ -478,19 +480,21 @@ class _BubbleShooterGameScreenState extends ConsumerState<BubbleShooterGameScree
     );
 
     // Sync level progress to UI
-    await ref.read(userProvider.notifier).fetchProfile(silent: true);
+    try {
+      await userNotifier.fetchProfile(silent: true);
+    } catch (_) {}
 
     // Ad logic removed from here — ads now fire ONLY via handleNextLevelTransition
     // when user taps the "NEXT LEVEL" button, preventing double-ad bug.
 
-    final coins = result['coinsEarned'] ?? 0;
+    final int coins = (result['coinsEarned'] as num?)?.toInt() ?? 0;
 
     if (mounted) {
       setState(() {
         _earnedCoins = coins;
         _isClaiming = false;
       });
-      ref.read(userProvider.notifier).addDirectCoins(_earnedCoins);
+      userNotifier.addDirectCoins(_earnedCoins);
       GameNotifications.showCoinUpdate(context, '+$_earnedCoins Sikka');
     }
   }
@@ -1106,6 +1110,7 @@ class _BubbleShooterGameScreenState extends ConsumerState<BubbleShooterGameScree
 
                       if (milestone != null && milestone.checkpoints.containsKey(widget.levelNumber)) {
                         final coins = milestone.checkpoints[widget.levelNumber]!;
+                        final userNotifier = ref.read(userProvider.notifier);
                         await AdService.instance.showMilestoneCheckpointDialog(
                           context: context,
                           coins: coins,
@@ -1120,7 +1125,8 @@ class _BubbleShooterGameScreenState extends ConsumerState<BubbleShooterGameScree
                                   sessionId: _sessionId,
                                 );
                                 await UserService().recordAdImpression('milestone_checkpoint', 'admob', coinsAwarded: coins);
-                                ref.read(userProvider.notifier).addDirectCoins(coins);
+                                userNotifier.addDirectCoins(coins);
+                                if (!mounted) return;
                                 GameNotifications.showCoinUpdate(context, "+$coins Sikka");
                                 proceedToNextLevel();
                               },

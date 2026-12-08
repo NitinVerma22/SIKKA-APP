@@ -1,6 +1,6 @@
 {
-    "name": "sikkaplay",
-    "short_name": "sikkaplay",
+    "name": "sikkagames",
+    "short_name": "sikkagames",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

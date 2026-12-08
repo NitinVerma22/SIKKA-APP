@@ -52,7 +52,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
       if (res != null && res['success'] == true) {
         final List<dynamic> rawOptions = res['options'] ?? [];
         _selfWithdrawalNotice = res['selfWithdrawalNotice'] as String? ?? '';
-        _referralWithdrawalNotice = res['referralWithdrawalNotice'] as String? ?? '';
+        final rawRefNotice = res['referralWithdrawalNotice'] as String? ?? '';
+        _referralWithdrawalNotice = rawRefNotice.trim().startsWith('{') ? '' : rawRefNotice;
         _showWithdrawalPackages = res['showWithdrawalPackages'] as bool? ?? true;
 
         _dynamicSelfOptions.clear();
@@ -138,6 +139,9 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     final appConfig = ref.read(appConfigProvider).config;
     final minLimit = appConfig?['minWithdrawalLimit'] as int? ?? 5000;
     final coinsPerRupee = appConfig?['coinsPerRupee'] as int? ?? 600;
+    final userNotifier = ref.read(userProvider.notifier);
+    final homeNotifier = ref.read(homeProvider.notifier);
+    final walletNotifier = ref.read(walletProvider.notifier);
     
     showModalBottomSheet(
       context: context,
@@ -146,9 +150,9 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
+      builder: (sheetCtx) {
         return Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+          padding: EdgeInsets.only(bottom: MediaQuery.of(sheetCtx).viewInsets.bottom),
           child: WithdrawalSheetContent(
             options: withdrawalOptions,
             balance: targetBalance,
@@ -162,9 +166,9 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             showWithdrawalPackages: _showWithdrawalPackages,
             onWithdraw: (coinsAmount, netRupees, cashbackCoins, upiId, name, phone, optionId) async {
               if (savedUpiId == null || savedUpiId.isEmpty) {
-                await ref.read(userProvider.notifier).updateUpi(upiId);
+                await userNotifier.updateUpi(upiId);
               }
-              final result = await ref.read(homeProvider.notifier).requestWithdrawal(
+              final result = await homeNotifier.requestWithdrawal(
                 coinsAmount,
                 upiId,
                 name,
@@ -172,53 +176,48 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 earningType: earningType,
                 optionId: optionId,
               );
-              if (mounted) {
-                if (Navigator.of(context).canPop()) {
-                  Navigator.of(context).pop();
-                }
-                if (result.$1) {
-                  if (mounted) {
-                    _showSuccessSheet(this.context, netRupees, cashbackCoins);
-                    ref.read(walletProvider.notifier).fetchWalletData();
-                    ref.read(userProvider.notifier).refresh();
-                  }
-                } else {
-                  if (mounted) {
-                    final errorMsg = result.$2 ?? 'Failed to request withdrawal. Please check your balance or UPI ID.';
-                    if (errorMsg.contains('already used this withdrawal card')) {
-                      showDialog(
-                        context: this.context,
-                        builder: (ctx) => AlertDialog(
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                          title: Row(
-                            children: [
-                              const Icon(Icons.error_outline_rounded, color: Colors.orange, size: 28),
-                              const SizedBox(width: 8),
-                              const Text('Offer Already Claimed', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                            ],
-                          ),
-                          content: const Text(
-                            'You have already used this withdrawal card. Please select another package or enter coins manually.',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () {
-                                if (Navigator.of(ctx).canPop()) {
-                                  Navigator.pop(ctx);
-                                }
-                              },
-                              child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
-                            ),
-                          ],
+              if (sheetCtx.mounted && Navigator.of(sheetCtx).canPop()) {
+                Navigator.of(sheetCtx).pop();
+              }
+              if (!mounted) return result.$1;
+              if (result.$1) {
+                _showSuccessSheet(this.context, netRupees, cashbackCoins);
+                walletNotifier.fetchWalletData();
+                userNotifier.refresh();
+              } else {
+                final errorMsg = result.$2 ?? 'Failed to request withdrawal. Please check your balance or UPI ID.';
+                if (errorMsg.contains('already used this withdrawal card')) {
+                  showDialog(
+                    context: this.context,
+                    builder: (ctx) => AlertDialog(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                      title: Row(
+                        children: [
+                          const Icon(Icons.error_outline_rounded, color: Colors.orange, size: 28),
+                          const SizedBox(width: 8),
+                          const Text('Offer Already Claimed', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                        ],
+                      ),
+                      content: const Text(
+                        'You have already used this withdrawal card. Please select another package or enter coins manually.',
+                        style: TextStyle(fontSize: 14),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () {
+                            if (Navigator.of(ctx).canPop()) {
+                              Navigator.pop(ctx);
+                            }
+                          },
+                          child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
                         ),
-                      );
-                    } else {
-                      ScaffoldMessenger.of(this.context).showSnackBar(
-                        SnackBar(content: Text(errorMsg)),
-                      );
-                    }
-                  }
+                      ],
+                    ),
+                  );
+                } else {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(content: Text(errorMsg)),
+                  );
                 }
               }
               return result.$1;
@@ -230,6 +229,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   }
 
   void _showWithdrawalTypeSelector(BuildContext context, int balance, int referralEarning) {
+    if (!mounted) return;
+    final selectedLanguage = ref.read(languageProvider);
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -237,7 +238,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
       ),
       backgroundColor: Colors.white,
       builder: (sheetContext) {
-        final selectedLanguage = ref.read(languageProvider);
         return Container(
           padding: const EdgeInsets.all(AppSizes.lg),
           child: Column(
@@ -611,13 +611,14 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   }
 
   void _showSuccessSheet(BuildContext context, int rupees, int cashbackCoins) {
+    if (!mounted) return;
+    final selectedLanguage = ref.read(languageProvider);
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppSizes.radiusXl)),
       ),
       builder: (sheetContext) {
-        final selectedLanguage = ref.read(languageProvider);
         return Container(
           padding: const EdgeInsets.all(AppSizes.lg),
           child: Column(

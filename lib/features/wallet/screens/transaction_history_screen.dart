@@ -167,7 +167,13 @@ class _TransactionHistoryScreenState
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_rounded,
               color: AppColors.textPrimary, size: 20),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/wallet');
+            }
+          },
         ),
         title: Text(
           context.tr('tx_history_title', selectedLanguage),

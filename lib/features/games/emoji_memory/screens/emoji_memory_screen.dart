@@ -62,11 +62,15 @@ class _EmojiMemoryScreenState extends ConsumerState<EmojiMemoryScreen> with Tick
   late AnimationController _shakeController;
   late Animation<double> _shakeAnimation;
   late AnimationController _pulseController;
+  ActiveTournamentNotifier? _activeTournamentNotifier;
+  HomeNotifier? _homeNotifier;
 
   @override
   void initState() {
     super.initState();
     GameAudio.init();
+    _activeTournamentNotifier = ref.read(activeTournamentIdProvider.notifier);
+    _homeNotifier = ref.read(homeProvider.notifier);
 
     _shakeController = AnimationController(
       duration: const Duration(milliseconds: 500),
@@ -207,10 +211,14 @@ class _EmojiMemoryScreenState extends ConsumerState<EmojiMemoryScreen> with Tick
 
     _gameTimer?.cancel();
     _gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || _isPaused) return;
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_isPaused) return;
       _elapsedSeconds++;
       if (_elapsedSeconds > 0 && _elapsedSeconds % 60 == 0) {
-        ref.read(homeProvider.notifier).incrementGamesTime();
+        _homeNotifier?.incrementGamesTime();
       }
     });
   }
@@ -219,7 +227,11 @@ class _EmojiMemoryScreenState extends ConsumerState<EmojiMemoryScreen> with Tick
     if (_isPreviewActive && _previewSecondsLeft > 0) {
       _previewTimer?.cancel();
       _previewTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (!mounted || _isPaused) return;
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        if (_isPaused) return;
         setState(() {
           _previewSecondsLeft--;
           if (_previewSecondsLeft <= 0) {
@@ -232,10 +244,14 @@ class _EmojiMemoryScreenState extends ConsumerState<EmojiMemoryScreen> with Tick
 
     _gameTimer?.cancel();
     _gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || _isPaused) return;
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_isPaused) return;
       _elapsedSeconds++;
       if (_elapsedSeconds > 0 && _elapsedSeconds % 60 == 0) {
-        ref.read(homeProvider.notifier).incrementGamesTime();
+        _homeNotifier?.incrementGamesTime();
       }
     });
   }
@@ -650,7 +666,13 @@ class _EmojiMemoryScreenState extends ConsumerState<EmojiMemoryScreen> with Tick
   @override
   void dispose() {
     if (widget.isTournament) {
-      ref.read(activeTournamentIdProvider.notifier).clear();
+      TournamentSessionTracker.clear();
+      final notifier = _activeTournamentNotifier;
+      Future.microtask(() {
+        try {
+          notifier?.clear();
+        } catch (_) {}
+      });
     }
     GameAudio.stopAll();
     _previewTimer?.cancel();
@@ -686,18 +708,19 @@ class _EmojiMemoryScreenState extends ConsumerState<EmojiMemoryScreen> with Tick
             });
           }
           WidgetsBinding.instance.addPostFrameCallback((_) async {
+            if (!mounted) return;
+            final userService = ref.read(userServiceProvider);
             final prefs = await SharedPreferences.getInstance();
             await prefs.remove('saved_session_emoji_memory');
             await prefs.remove('saved_coins_emoji_memory');
             await prefs.remove('saved_time_emoji_memory');
 
-            final session = await ref.read(userServiceProvider).startGameSession('emoji_memory');
+            final session = await userService.startGameSession('emoji_memory');
+            if (!mounted) return;
             if (session != null) {
-              if (mounted) {
-                setState(() {
-                  _sessionId = session;
-                });
-              }
+              setState(() {
+                _sessionId = session;
+              });
               await prefs.setString('saved_session_emoji_memory', session);
               await prefs.setInt('saved_coins_emoji_memory', 0);
               await prefs.setInt('saved_time_emoji_memory', DateTime.now().millisecondsSinceEpoch);

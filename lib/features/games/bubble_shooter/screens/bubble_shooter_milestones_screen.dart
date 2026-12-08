@@ -106,7 +106,13 @@ class _BubbleShooterMilestonesScreenState extends ConsumerState<BubbleShooterMil
                   children: [
                     // Back Button
                     GestureDetector(
-                      onTap: () => context.pop(),
+                      onTap: () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go('/games');
+                        }
+                      },
                       child: Container(
                         width: 40,
                         height: 40,

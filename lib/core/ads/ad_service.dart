@@ -27,6 +27,7 @@ class AdService {
 
   static const String testRewardedId = 'ca-app-pub-3940256099942544/5224354917';
   static const String productionRewardedId = 'ca-app-pub-8599317656200402/1786559615';
+  static const String scratchRewardedProductionId = 'ca-app-pub-8599317656200402/5652375719';
 
   static const String testNativeId = 'ca-app-pub-3940256099942544/2247696110';
   static const String productionNativeId = 'ca-app-pub-8599317656200402/2178890987';
@@ -42,6 +43,7 @@ class AdService {
 
   /// Returns production Rewarded Ad Unit ID for Release build, Test ID for Debug build
   static String get rewardedAdUnitId => kDebugMode ? testRewardedId : productionRewardedId;
+  static String get scratchRewardedAdUnitId => kDebugMode ? testRewardedId : scratchRewardedProductionId;
   static String get nativeAdUnitId => kDebugMode ? testNativeId : productionNativeId;
 
   /// Returns production Interstitial Ad Unit ID for Release build, Test ID for Debug build
@@ -499,7 +501,7 @@ class AdService {
         ),
       );
 
-      _rewardedAd!.show(
+      await _rewardedAd!.show(
         onUserEarnedReward: (adWithoutUsed, reward) {
           debugPrint('AdService: User earned reward: ${reward.amount} ${reward.type}');
           onUserEarnedReward(reward);
@@ -509,9 +511,12 @@ class AdService {
       return true;
     } catch (e) {
       debugPrint('AdService: Error showing rewarded ad: $e');
+      _rewardedAd?.dispose();
+      _rewardedAd = null;
       final callback = _currentRewardedDismissCallback;
       _currentRewardedDismissCallback = null;
       callback?.call();
+      loadRewardedAd(customAdUnitId: customAdUnitId);
       return false;
     }
   }
@@ -602,7 +607,7 @@ class AdService {
           customData: 'SikkaPlay_RewardedInterstitial_Claim',
         ),
       );
-      _rewardedInterstitialAd!.show(
+      await _rewardedInterstitialAd!.show(
         onUserEarnedReward: (adWithoutUsed, reward) {
           debugPrint('AdService: User earned reward: ${reward.amount} ${reward.type}');
           onUserEarnedReward(reward);
@@ -612,9 +617,12 @@ class AdService {
       return true;
     } catch (e) {
       debugPrint('AdService: Error showing rewarded interstitial ad: $e');
+      _rewardedInterstitialAd?.dispose();
+      _rewardedInterstitialAd = null;
       final callback = _currentRewardedInterstitialDismissCallback;
       _currentRewardedInterstitialDismissCallback = null;
       callback?.call();
+      loadRewardedInterstitialAd(customAdUnitId: customAdUnitId);
       return false;
     }
   }
@@ -690,11 +698,11 @@ class AdService {
   bool _allowFastDismiss = false;
 
   /// Plays the loaded Interstitial Ad
-  void showInterstitialAd({
+  Future<void> showInterstitialAd({
     required VoidCallback onAdDismissed,
     String? customAdUnitId,
     bool allowFastDismiss = false,
-  }) {
+  }) async {
     _allowFastDismiss = allowFastDismiss;
     if (_interstitialAd == null) {
       debugPrint('AdService: Interstitial ad not ready. Load requested.');
@@ -707,13 +715,16 @@ class AdService {
 
     try {
       _interstitialShowTime = DateTime.now();
-      _interstitialAd!.show();
+      await _interstitialAd!.show();
       UserService().recordAdImpression('interstitial', 'admob');
     } catch (e) {
       debugPrint('AdService: Error showing interstitial ad: $e');
+      _interstitialAd?.dispose();
+      _interstitialAd = null;
       final callback = _currentInterstitialDismissCallback;
       _currentInterstitialDismissCallback = null;
       callback?.call();
+      loadInterstitialAd(customAdUnitId: customAdUnitId);
     }
   }
 }

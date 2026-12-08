@@ -19,7 +19,6 @@ import 'package:sikkaplay/features/home/widgets/daily_streak_widget.dart';
 import 'package:sikkaplay/features/home/widgets/promo_carousel.dart';
 import 'package:sikkaplay/core/ads/ad_service.dart';
 import 'package:sikkaplay/features/games/spin_earn/widgets/fake_ad_dialog.dart';
-import 'package:sikkaplay/features/games/shared/utils/game_notifications.dart';
 import 'package:sikkaplay/features/wallet/controllers/wallet_controller.dart';
 import 'package:sikkaplay/shared/widgets/premium_button.dart';
 
@@ -28,9 +27,7 @@ import 'package:sikkaplay/core/config/config_service.dart';
 import 'package:sikkaplay/features/rewards/controllers/network_controller.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:sikkaplay/core/navigation/app_navigator.dart';
-import 'package:sikkaplay/core/config/config_service.dart';
 import 'package:sikkaplay/services/adscalex_offerwall_service.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -50,7 +47,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   bool _isValidating = false;
   Timer? _validationTimer;
   int _validationSecondsRemaining = 0;
-  
+  bool _hasActiveReviewTasks = true;
   bool _isAdScaleXOpening = false;
 
   Future<void> _preloadAllData() async {
@@ -62,6 +59,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ref.read(walletProvider.notifier).fetchWalletData(),
         ref.read(networkProvider.notifier).fetchNetwork(),
       ]);
+      try {
+        final tasks = await ref.read(userServiceProvider).getReviewTasks();
+        if (mounted && tasks != null) {
+          setState(() {
+            _hasActiveReviewTasks = tasks.isNotEmpty;
+          });
+        }
+      } catch (_) {}
     } catch (e) {
       debugPrint('Background preloading failed: $e');
     }
@@ -520,6 +525,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   if (configState.config?['showVideoTutorialBar'] ?? true)
                     const SizedBox(height: AppSizes.lg),
 
+                  // 1. Scratch & Win Special Featured Offer Card (Live Admin Controlled)
+                  if ((configState.config?['isScratchCardEnabled'] ?? true) &&
+                      (homeState.scratchWinConfig?['isEnabled'] ?? true)) ...[
+                    _buildScratchWinCard(context, ref, selectedLanguage, homeState.scratchWinConfig),
+                    const SizedBox(height: AppSizes.md),
+                  ],
+
+                  // 2. Review & Earn Special Featured Card (Live Admin Controlled + Task State)
+                  if ((configState.config?['isReviewEarnEnabled'] ?? true) && _hasActiveReviewTasks) ...[
+                    _buildReviewEarnCard(context, ref, selectedLanguage),
+                    const SizedBox(height: AppSizes.md),
+                  ],
+
+                  // 3. Complete Offers Special Featured Card (Live Admin Controlled)
+                  if (configState.config?['isCompleteOffersEnabled'] ?? true) ...[
+                    _buildCompleteOffersCard(context, ref, selectedLanguage),
+                    const SizedBox(height: AppSizes.md),
+                  ],
+                  const SizedBox(height: AppSizes.sm),
+
                   // 2. Earning Tasks Grid (Ways to Earn Sikka moved up)
                   Padding(
                     padding:
@@ -622,10 +647,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           });
                           final userState = ref.read(userProvider);
                           final configState = ref.read(appConfigProvider);
-                          final userId = userState.userData?['id']?.toString() ?? userState.userData?['_id']?.toString() ?? '';
-                          final remoteAppKey = configState.config?['adScaleXAppKey'] ?? configState.config?['adscalexAppKey'];
-                          final appKey = remoteAppKey?.toString() ?? 'psk_NfPTjRGS0a5f6vcljv0ScBZohLYIxOFsdfCRE9kfrtQ';
-                          
+                          final userId = userState.userData?['id']?.toString() ??
+                              userState.userData?['_id']?.toString() ??
+                              '';
+                          final remoteAppKey = configState.config?['adScaleXAppKey'] ??
+                              configState.config?['adscalexAppKey'];
+                          final appKey = remoteAppKey?.toString() ??
+                              'psk_NfPTjRGS0a5f6vcljv0ScBZohLYIxOFsdfCRE9kfrtQ';
+
                           AdScaleXOfferwallService.openOfferwall(context, userId, appKey)
                               .whenComplete(() {
                             if (mounted) {
@@ -990,6 +1019,517 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
             const Icon(Icons.arrow_forward_ios,
                 color: Colors.white54, size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScratchWinCard(BuildContext context, WidgetRef ref, String selectedLanguage, Map<String, dynamic>? scratchCfg) {
+    final isHindi = selectedLanguage == 'Hindi';
+    final dynamicTitle = (scratchCfg?['homeTitle'] as String?)?.trim();
+    final dynamicSubtitle = (scratchCfg?['homeSubtitle'] as String?)?.trim();
+    final minC = (scratchCfg?['minCoins'] as num?)?.toInt() ?? 50;
+    final maxC = (scratchCfg?['maxCoins'] as num?)?.toInt() ?? 500;
+    final titleText = (dynamicTitle != null && dynamicTitle.isNotEmpty)
+        ? dynamicTitle
+        : (isHindi ? 'स्क्रैच और जीतें' : 'Scratch & Win');
+    final subtitleText = (dynamicSubtitle != null && dynamicSubtitle.isNotEmpty)
+        ? dynamicSubtitle
+        : (isHindi
+            ? 'हर स्क्रैच पर $minC-$maxC सिक्के जीतें!'
+            : 'Reward from $minC-$maxC Coins per scratch');
+    return GestureDetector(
+      onTap: () => AppNavigator.push(context, ref, '/home/scratch_win'),
+      child: Container(
+        width: double.infinity,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFAF5FF), Color(0xFFF3E8FF)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFC4B5FD), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF7C3AED).withValues(alpha: 0.14),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF7C3AED).withValues(alpha: 0.35),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.auto_awesome_rounded, color: Color(0xFFFDE047), size: 30),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          titleText,
+                          style: GoogleFonts.outfit(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: const Color(0xFF3B0764),
+                            height: 1.2,
+                          ),
+                          maxLines: 2,
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          subtitleText,
+                          style: GoogleFonts.outfit(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF5B21B6),
+                            height: 1.25,
+                          ),
+                          maxLines: 2,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF7C3AED), Color(0xFF5B21B6)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF7C3AED).withValues(alpha: 0.3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          isHindi ? 'स्क्रैच' : 'Scratch',
+                          style: GoogleFonts.outfit(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 14),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Top-right ribbon badge
+            Positioned(
+              top: 0,
+              right: 20,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF7C3AED), Color(0xFF6D28D9)],
+                  ),
+                  borderRadius: const BorderRadius.only(
+                    bottomLeft: Radius.circular(8),
+                    bottomRight: Radius.circular(8),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF7C3AED).withValues(alpha: 0.35),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
+                    Icon(Icons.auto_awesome_rounded, color: Color(0xFFFDE047), size: 11),
+                    SizedBox(width: 3),
+                    Text(
+                      'DAILY REWARD',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReviewEarnCard(BuildContext context, WidgetRef ref, String selectedLanguage) {
+    final isHindi = selectedLanguage == 'Hindi';
+    return GestureDetector(
+      onTap: () => AppNavigator.push(context, ref, '/home/review_earn'),
+      child: Container(
+        width: double.infinity,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFFDE68A), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFD97706).withValues(alpha: 0.14),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFFBBF24), Color(0xFFD97706)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFD97706).withValues(alpha: 0.35),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.star_rate_rounded, color: Colors.white, size: 32),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          isHindi ? 'रिव्यू करें और कमाएं' : 'Review & Earn',
+                          style: GoogleFonts.outfit(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: const Color(0xFF78350F),
+                            height: 1.2,
+                          ),
+                          maxLines: 2,
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          isHindi
+                              ? 'गूगल पर 5-स्टार रिव्यू दें और सिक्के कमाएं!'
+                              : 'Write Google reviews & upload proof to earn coins!',
+                          style: GoogleFonts.outfit(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF92400E),
+                            height: 1.25,
+                          ),
+                          maxLines: 2,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFD97706).withValues(alpha: 0.3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          isHindi ? 'शुरू करें' : 'Start',
+                          style: GoogleFonts.outfit(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 14),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Top-right ribbon badge
+            Positioned(
+              top: 0,
+              right: 20,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFEA580C), Color(0xFFDC2626)],
+                  ),
+                  borderRadius: const BorderRadius.only(
+                    bottomLeft: Radius.circular(8),
+                    bottomRight: Radius.circular(8),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFEA580C).withValues(alpha: 0.35),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
+                    Icon(Icons.local_fire_department_rounded, color: Colors.white, size: 11),
+                    SizedBox(width: 3),
+                    Text(
+                      'HOT TASK',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompleteOffersCard(BuildContext context, WidgetRef ref, String selectedLanguage) {
+    final isHindi = selectedLanguage == 'Hindi';
+    return GestureDetector(
+      onTap: () => AppNavigator.push(context, ref, '/home/complete_offers'),
+      child: Container(
+        width: double.infinity,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFFFAF5FF), Color(0xFFF3E8FF)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFE9D5FF), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF9333EA).withValues(alpha: 0.14),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFA855F7), Color(0xFF7E22CE)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF7E22CE).withValues(alpha: 0.35),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.bolt_rounded, color: Colors.white, size: 32),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          isHindi ? '5 मिनट में 20,000 सिक्के जीतें!' : 'Win 20,000 Coins in 5 Minutes',
+                          style: GoogleFonts.outfit(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: const Color(0xFF4A0E4E),
+                            height: 1.2,
+                          ),
+                          maxLines: 2,
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          isHindi
+                              ? 'रोमांचक ऑफ़र पूरे करें और तुरंत सिक्के कमाएं!'
+                              : 'Complete exciting high-reward offers & earn big coins!',
+                          style: GoogleFonts.outfit(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF6B21A8),
+                            height: 1.25,
+                          ),
+                          maxLines: 2,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF9333EA), Color(0xFF7E22CE)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF7E22CE).withValues(alpha: 0.3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          isHindi ? 'शुरू करें' : 'Start',
+                          style: GoogleFonts.outfit(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 14),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // "HOT OFFER" ribbon badge placed cleanly at the top-right side
+            Positioned(
+              top: 0,
+              right: 20,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFDC2626), Color(0xFFEF4444)],
+                  ),
+                  borderRadius: const BorderRadius.only(
+                    bottomLeft: Radius.circular(8),
+                    bottomRight: Radius.circular(8),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFDC2626).withValues(alpha: 0.35),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.local_fire_department_rounded, size: 11, color: Colors.white),
+                    SizedBox(width: 3),
+                    Text(
+                      'HOT OFFER',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),

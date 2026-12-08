@@ -44,7 +44,13 @@ class GameRulesScreen extends ConsumerWidget {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded,
               color: AppColors.textPrimary),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/games');
+            }
+          },
         ),
         title: Text(
           context.tr('how_to_play', selectedLanguage),

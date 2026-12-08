@@ -45,6 +45,7 @@ import 'package:sikkaplay/features/home/screens/surveys_screen.dart';
 import 'package:sikkaplay/features/home/screens/app_install_screen.dart';
 import 'package:sikkaplay/features/home/screens/review_earn_screen.dart';
 import 'package:sikkaplay/features/home/screens/scratch_win_screen.dart';
+import 'package:sikkaplay/features/home/screens/complete_offers_screen.dart';
 import 'package:sikkaplay/features/home/screens/daily_code_screen.dart';
 import 'package:sikkaplay/features/home/screens/video_tutorials_screen.dart';
 import 'package:sikkaplay/shared/screens/webview_screen.dart';
@@ -317,6 +318,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'scratch_win',
                 builder: (context, state) => const ScratchWinScreen(),
+              ),
+              GoRoute(
+                path: 'complete_offers',
+                builder: (context, state) => const CompleteOffersScreen(),
               ),
               GoRoute(
                 path: 'video_tutorials',

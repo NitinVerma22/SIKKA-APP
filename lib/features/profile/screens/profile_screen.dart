@@ -292,9 +292,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (index > 0 && index <= avatarOptions.length) {
       final imagePath = avatarOptions[index - 1]['image'] as String;
       // We pass the asset path to the backend, which will save it as avatarUrl
-      await ref.read(userServiceProvider).updateProfilePicture(imagePath);
-      if (mounted) {
-        await ref.read(userProvider.notifier).fetchProfile();
+      try {
+        await ref.read(userServiceProvider).updateProfilePicture(imagePath);
+        if (mounted) {
+          await ref.read(userProvider.notifier).fetchProfile();
+        }
+      } catch (e) {
+        debugPrint('Error syncing selected avatar: $e');
       }
     }
   }
@@ -2787,7 +2791,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         borderRadius: BorderRadius.circular(16),
         onTap: () {
           if (username.isNotEmpty) {
-            context.pop(); // close bottom sheet
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop(); // close bottom sheet
+            }
             context.push('/playground/profile', extra: username);
           }
         },

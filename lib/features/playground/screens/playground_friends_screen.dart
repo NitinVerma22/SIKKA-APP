@@ -57,16 +57,36 @@ class _PlaygroundFriendsScreenState extends ConsumerState<PlaygroundFriendsScree
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final isPreloaded = ref.read(globalFriendsListProvider).isNotEmpty;
-      if (isPreloaded) {
-        setState(() {
-          _isLoading = false;
-        });
+    _initLocalCacheAndFetch();
+  }
+
+  Future<void> _initLocalCacheAndFetch() async {
+    final inMemory = ref.read(globalFriendsListProvider);
+    if (inMemory.isNotEmpty) {
+      if (mounted) {
+        setState(() => _isLoading = false);
       }
-      _loadFriendsData(silent: isPreloaded);
-      _loadSuggestions(isRefresh: true);
-    });
+      _loadFriendsData(silent: true);
+      return;
+    }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cached = prefs.getString('cached_friends_portal_list');
+      if (cached != null && cached.isNotEmpty) {
+        final list = json.decode(cached);
+        if (list is List && list.isNotEmpty && mounted) {
+          ref.read(globalFriendsListProvider.notifier).state = list;
+          setState(() => _isLoading = false);
+          _loadFriendsData(silent: true);
+          return;
+        }
+      }
+    } catch (e) {
+      debugPrint('Error reading cached friends list: $e');
+    }
+
+    _loadFriendsData(silent: false);
   }
 
   @override
@@ -103,6 +123,13 @@ class _PlaygroundFriendsScreenState extends ConsumerState<PlaygroundFriendsScree
       ref.read(globalFriendsListProvider.notifier).state = loadedFriends;
       ref.read(globalPendingRequestsProvider.notifier).state = res['pendingRequests'] ?? [];
       
+      // Save to disk cache for instant 0ms display on next tab visit
+      try {
+        await prefs.setString('cached_friends_portal_list', json.encode(loadedFriends));
+      } catch (e) {
+        debugPrint('Error saving friends disk cache: $e');
+      }
+
       setState(() {
         _chatClearTimes = clearTimes;
         _isSuspended = res['isSuspended'] == true;
@@ -481,6 +508,9 @@ class _PlaygroundFriendsScreenState extends ConsumerState<PlaygroundFriendsScree
         setState(() {
           _selectedTab = index;
         });
+        if (index == 1 && _suggestions.isEmpty) {
+          _loadSuggestions(isRefresh: true);
+        }
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),

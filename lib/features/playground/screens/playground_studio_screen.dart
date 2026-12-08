@@ -143,7 +143,7 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
     _gameRequestTimeoutTimer = Timer(const Duration(seconds: 15), () {
       if (_gameWaitingDialogContext != null && mounted) {
         _sendPlaygroundSignal('__GAME_REJECTED__');
-        Navigator.pop(_gameWaitingDialogContext!);
+        _safePopDialogContext(_gameWaitingDialogContext);
         _gameWaitingDialogContext = null;
         GameNotifications.showCoinUpdate(context, 'Game request timed out');
       }
@@ -238,7 +238,22 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
     );
   }
 
+  void _safePopDialogContext(BuildContext? ctx) {
+    if (ctx != null && ctx.mounted && Navigator.of(ctx).canPop()) {
+      Navigator.of(ctx).pop();
+    }
+  }
+
+  void _safeUpdateDialogState() {
+    if (!mounted || _tttDialogContext == null || !_tttDialogContext!.mounted) {
+      _dialogStateSetter = null;
+      return;
+    }
+    _dialogStateSetter?.call(() {});
+  }
+
   void _startTTTGame({required bool isInitiator}) {
+    if (!mounted) return;
     setState(() {
       _tttBoard = List.filled(9, '');
       _mySymbol = isInitiator ? 'X' : 'O';
@@ -246,14 +261,14 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
       _isMyTurn = isInitiator;
       _gameActive = true;
     });
-    if (_tttDialogContext != null) {
-      Navigator.pop(_tttDialogContext!);
-      _tttDialogContext = null;
-    }
+    _safePopDialogContext(_tttDialogContext);
+    _tttDialogContext = null;
+    _dialogStateSetter = null;
     _showTicTacToeDialog();
   }
 
   void _handleTTTMoveSignal(String signal) {
+    if (!mounted) return;
     final parts = signal.split(':');
     if (parts.length >= 2) {
       final idx = int.tryParse(parts[1]);
@@ -262,19 +277,19 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
           _tttBoard[idx] = _partnerSymbol;
           _isMyTurn = true;
         });
-        _dialogStateSetter?.call(() {});
+        _safeUpdateDialogState();
         _checkTTTWinOrDraw();
       }
     }
   }
 
   void _playTTTMove(int index) {
-    if (!_gameActive || !_isMyTurn || _tttBoard[index].isNotEmpty) return;
+    if (!mounted || !_gameActive || !_isMyTurn || _tttBoard[index].isNotEmpty) return;
     setState(() {
       _tttBoard[index] = _mySymbol;
       _isMyTurn = false;
     });
-    _dialogStateSetter?.call(() {});
+    _safeUpdateDialogState();
     
     if (_chatSocket?.connected == true) {
       final channelName = widget.partner['channelName'] ?? '';
@@ -301,7 +316,7 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
         // 8-second timeout
         Timer(const Duration(seconds: 8), () {
           if (_playAgainWaitingContext == dialogCtx && mounted) {
-            Navigator.pop(_playAgainWaitingContext!);
+            _safePopDialogContext(_playAgainWaitingContext);
             _playAgainWaitingContext = null;
             _sendPlaygroundSignal('__GAME_PLAY_AGAIN_REJECTED__');
             GameNotifications.showCoinUpdate(context, 'User not accepting');
@@ -391,6 +406,7 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
   }
 
   void _resetTTTGame() {
+    if (!mounted) return;
     setState(() {
       final temp = _mySymbol;
       _mySymbol = _partnerSymbol;
@@ -400,27 +416,24 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
       _isMyTurn = (_mySymbol == 'X');
       _gameActive = true;
     });
-    if (_tttDialogContext == null) {
+    if (_tttDialogContext == null || !_tttDialogContext!.mounted) {
+      _dialogStateSetter = null;
+      _tttDialogContext = null;
       _showTicTacToeDialog();
     } else {
-      _dialogStateSetter?.call(() {});
+      _safeUpdateDialogState();
     }
   }
 
   void _handleForfeit() {
-    if (_gameWaitingDialogContext != null) {
-      Navigator.pop(_gameWaitingDialogContext!);
-      _gameWaitingDialogContext = null;
-    }
-    if (_playAgainWaitingContext != null) {
-      Navigator.pop(_playAgainWaitingContext!);
-      _playAgainWaitingContext = null;
-    }
-    if (_tttDialogContext != null) {
-      Navigator.pop(_tttDialogContext!);
-      _tttDialogContext = null;
-    }
+    _safePopDialogContext(_gameWaitingDialogContext);
+    _gameWaitingDialogContext = null;
+    _safePopDialogContext(_playAgainWaitingContext);
+    _playAgainWaitingContext = null;
     _dialogStateSetter = null;
+    _safePopDialogContext(_tttDialogContext);
+    _tttDialogContext = null;
+    if (!mounted) return;
     if (_gameActive) {
       setState(() {
         _gameActive = false;
@@ -523,11 +536,9 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
         setState(() {
           _gameActive = false;
         });
-        _dialogStateSetter?.call(() {});
-        if (_tttDialogContext != null) {
-          Navigator.pop(_tttDialogContext!);
-          _tttDialogContext = null;
-        }
+        _dialogStateSetter = null;
+        _safePopDialogContext(_tttDialogContext);
+        _tttDialogContext = null;
         final isMeWinner = (a == _mySymbol);
         final winnerName = isMeWinner ? myName : partnerName;
         final loserName = isMeWinner ? partnerName : myName;
@@ -540,11 +551,9 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
       setState(() {
         _gameActive = false;
       });
-      _dialogStateSetter?.call(() {});
-      if (_tttDialogContext != null) {
-        Navigator.pop(_tttDialogContext!);
-        _tttDialogContext = null;
-      }
+      _dialogStateSetter = null;
+      _safePopDialogContext(_tttDialogContext);
+      _tttDialogContext = null;
       _showGameOverCard(myName, partnerName, isDraw: true);
     }
   }
@@ -805,10 +814,9 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       onPressed: () {
-                        if (_tttDialogContext != null) {
-                          Navigator.pop(_tttDialogContext!);
-                          _tttDialogContext = null;
-                        }
+                        _dialogStateSetter = null;
+                        _safePopDialogContext(_tttDialogContext);
+                        _tttDialogContext = null;
                         _requestPlayAgain();
                       },
                       icon: const Icon(Icons.replay_rounded),
@@ -1333,28 +1341,23 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
           _showIncomingGameRequestDialog();
         } else if (text == '__GAME_ACCEPTED__') {
           _gameRequestTimeoutTimer?.cancel();
-          if (_gameWaitingDialogContext != null) {
-            Navigator.pop(_gameWaitingDialogContext!);
-            _gameWaitingDialogContext = null;
-          }
+          _safePopDialogContext(_gameWaitingDialogContext);
+          _gameWaitingDialogContext = null;
           _startTTTGame(isInitiator: true);
         } else if (text == '__GAME_REJECTED__') {
           _gameRequestTimeoutTimer?.cancel();
-          if (_gameWaitingDialogContext != null) {
-            Navigator.pop(_gameWaitingDialogContext!);
-            _gameWaitingDialogContext = null;
-          }
+          _safePopDialogContext(_gameWaitingDialogContext);
+          _gameWaitingDialogContext = null;
           GameNotifications.showCoinUpdate(context, 'Opponent denied to play');
         } else if (text == '__GAME_PLAY_AGAIN_REQUEST__') {
           _showPlayAgainRequestDialog();
         } else if (text == '__GAME_PLAY_AGAIN_ACCEPTED__') {
-          if (_playAgainWaitingContext != null) {
-            Navigator.pop(_playAgainWaitingContext!);
-            _playAgainWaitingContext = null;
-          }
+          _safePopDialogContext(_playAgainWaitingContext);
+          _playAgainWaitingContext = null;
           _dismissGameOverSheet();
           _resetTTTGame();
         } else if (text == '__CHAT_REJOINED__') {
+          if (!mounted) return;
           setState(() {
             _partnerHasLeft = false;
             _partnerLeftMessage = '';
@@ -1368,15 +1371,11 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
           ));
           _scrollToBottom();
         } else if (text == '__GAME_PLAY_AGAIN_REJECTED__') {
-          if (_playAgainWaitingContext != null) {
-            Navigator.pop(_playAgainWaitingContext!);
-            _playAgainWaitingContext = null;
-          }
-          if (_tttDialogContext != null) {
-            Navigator.pop(_tttDialogContext!);
-            _tttDialogContext = null;
-          }
+          _safePopDialogContext(_playAgainWaitingContext);
+          _playAgainWaitingContext = null;
           _dialogStateSetter = null;
+          _safePopDialogContext(_tttDialogContext);
+          _tttDialogContext = null;
           GameNotifications.showCoinUpdate(context, 'Opponent denied to play again');
         } else if (text == '__GAME_FORFEITED__') {
           _handleForfeit();
@@ -1416,32 +1415,27 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
           return;
         } else if (text == '__GAME_ACCEPTED__') {
           _gameRequestTimeoutTimer?.cancel();
-          if (_gameWaitingDialogContext != null) {
-            Navigator.pop(_gameWaitingDialogContext!);
-            _gameWaitingDialogContext = null;
-          }
+          _safePopDialogContext(_gameWaitingDialogContext);
+          _gameWaitingDialogContext = null;
           _startTTTGame(isInitiator: true);
           return;
         } else if (text == '__GAME_REJECTED__') {
           _gameRequestTimeoutTimer?.cancel();
-          if (_gameWaitingDialogContext != null) {
-            Navigator.pop(_gameWaitingDialogContext!);
-            _gameWaitingDialogContext = null;
-          }
+          _safePopDialogContext(_gameWaitingDialogContext);
+          _gameWaitingDialogContext = null;
           GameNotifications.showCoinUpdate(context, 'Opponent denied to play');
           return;
         } else if (text == '__GAME_PLAY_AGAIN_REQUEST__') {
           _showPlayAgainRequestDialog();
           return;
         } else if (text == '__GAME_PLAY_AGAIN_ACCEPTED__') {
-          if (_playAgainWaitingContext != null) {
-            Navigator.pop(_playAgainWaitingContext!);
-            _playAgainWaitingContext = null;
-          }
+          _safePopDialogContext(_playAgainWaitingContext);
+          _playAgainWaitingContext = null;
           _dismissGameOverSheet();
           _resetTTTGame();
           return;
         } else if (text == '__CHAT_REJOINED__') {
+          if (!mounted) return;
           setState(() {
             _partnerHasLeft = false;
             _partnerLeftMessage = '';
@@ -1456,15 +1450,11 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
           _scrollToBottom();
           return;
         } else if (text == '__GAME_PLAY_AGAIN_REJECTED__') {
-          if (_playAgainWaitingContext != null) {
-            Navigator.pop(_playAgainWaitingContext!);
-            _playAgainWaitingContext = null;
-          }
-          if (_tttDialogContext != null) {
-            Navigator.pop(_tttDialogContext!);
-            _tttDialogContext = null;
-          }
+          _safePopDialogContext(_playAgainWaitingContext);
+          _playAgainWaitingContext = null;
           _dialogStateSetter = null;
+          _safePopDialogContext(_tttDialogContext);
+          _tttDialogContext = null;
           GameNotifications.showCoinUpdate(context, 'Opponent denied to play again');
           return;
         } else if (text == '__GAME_FORFEITED__') {
@@ -1665,10 +1655,11 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
     // Send payload to DB buffer
     final partnerId = widget.partner['partnerId'] ?? '';
     final res = await _service.sendPlaygroundMessage(channelName, payloadText, recipientId: partnerId);
+    if (!mounted) return;
 
     if (res['success'] == true && res['message'] != null) {
       final serverMsg = res['message'];
-      final String serverId = serverMsg['id'] ?? '';
+      final String serverId = (serverMsg['id'] ?? '').toString();
       if (serverId.isNotEmpty) {
         setState(() {
           final idx = _messages.indexWhere((m) => m.id == localMsgId);
@@ -2116,7 +2107,11 @@ class _PlaygroundStudioScreenState extends ConsumerState<PlaygroundStudioScreen>
     if (res['success'] == true) {
       if (mounted) {
         GameNotifications.showCoinUpdate(context, 'User unfriended successfully');
-        context.pop();
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/playground/friends');
+        }
       }
     } else {
       if (mounted) {

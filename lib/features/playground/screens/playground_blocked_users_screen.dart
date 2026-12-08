@@ -184,6 +184,7 @@ class _PlaygroundBlockedUsersScreenState extends ConsumerState<PlaygroundBlocked
                 radius: 26,
                 backgroundColor: const Color(0xFFF3E8FF),
                 backgroundImage: avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
+                onBackgroundImageError: avatarUrl.isNotEmpty ? (_, __) {} : null,
                 child: avatarUrl.isEmpty ? const Icon(Icons.person_rounded, color: Color(0xFF8B5CF6)) : null,
               ),
               const SizedBox(width: 12),

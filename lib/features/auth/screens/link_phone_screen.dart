@@ -94,7 +94,11 @@ class _LinkPhoneScreenState extends ConsumerState<LinkPhoneScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Phone number linked successfully!')));
         
-        context.pop(); // Go back to wallet
+        if (context.canPop()) {
+          context.pop(); // Go back to wallet
+        } else {
+          context.go('/wallet');
+        }
       }
     } catch (e) {
       if (mounted) {

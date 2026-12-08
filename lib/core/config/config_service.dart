@@ -11,8 +11,21 @@ class ConfigService {
       final response = await http.get(Uri.parse(_baseUrl));
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        if (data['success'] == true) {
-          return data['data'];
+        if (data['success'] == true && data['data'] != null) {
+          final configMap = Map<String, dynamic>.from(data['data']);
+          
+          // Decode extra feature flags stored safely in referralWithdrawalNotice
+          final notice = configMap['referralWithdrawalNotice'];
+          if (notice is String && notice.trim().startsWith('{')) {
+            try {
+              final parsed = json.decode(notice.trim());
+              if (parsed is Map<String, dynamic>) {
+                configMap.addAll(parsed);
+              }
+            } catch (_) {}
+          }
+
+          return configMap;
         }
       }
     } catch (e) {

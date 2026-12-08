@@ -26,7 +26,13 @@ class _Win600CoinsScreenState extends ConsumerState<Win600CoinsScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF1E1E1E)),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/games');
+            }
+          },
         ),
         actions: [
           Container(

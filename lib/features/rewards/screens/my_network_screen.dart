@@ -148,7 +148,13 @@ class _MyNetworkScreenState extends ConsumerState<MyNetworkScreen> {
             child: IconButton(
               padding: EdgeInsets.zero,
               icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 14),
-              onPressed: () => context.pop(),
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/home');
+                }
+              },
             ),
           ),
         ),

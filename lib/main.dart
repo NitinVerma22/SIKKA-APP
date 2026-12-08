@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sikkaplay/core/theme/app_theme.dart';
 import 'package:sikkaplay/routes/app_router.dart';
@@ -58,20 +59,30 @@ final FlutterLocalNotificationsPlugin localNotifications = FlutterLocalNotificat
 Future<void> saveAndRouteNotificationPayload(Map<String, dynamic> data) async {
   try {
     final String type = (data['type'] ?? '').toString().toLowerCase();
-    final String tournamentId = (data['tournamentId'] ?? (type.startsWith('tournament') ? data['channelName'] : null) ?? '').toString().trim();
+    final String rawTournamentId = (data['tournamentId'] ?? '').toString().trim();
     final String channelName = (data['channelName'] ?? '').toString().trim();
     final String partnerId = (data['senderId'] ?? data['partnerId'] ?? '').toString().trim();
     final String partnerName = (data['senderName'] ?? data['partnerName'] ?? 'Sikka Games Friend').toString().trim();
-    final String partnerAvatar = (data['senderAvatar'] ?? '').toString().trim();
+    final String partnerAvatar = (data['senderAvatar'] ?? data['partnerAvatar'] ?? '').toString().trim();
+
+    // 1. Identify category strictly
+    final bool isChat = type == 'playground_chat' ||
+        type == 'chat' ||
+        (channelName.startsWith('private-chat-') || channelName.startsWith('friend-chat-')) ||
+        (partnerId.isNotEmpty && !type.startsWith('tournament'));
+
+    final bool isTournament = !isChat &&
+        (type.startsWith('tournament') || (rawTournamentId.isNotEmpty && !rawTournamentId.startsWith('private-chat-')));
+
+    final bool isWallet = type == 'withdrawal' || type == 'reward' || type == 'wallet';
+    final bool isReferral = type == 'referral' || type == 'network';
+    final bool isGames = type == 'game' || type == 'games' || type == 'spin';
+    final bool isScratch = type == 'scratch' || type == 'scratch_win';
+    final bool isOffers = type == 'offers' || type == 'complete_offers';
 
     final prefs = await SharedPreferences.getInstance();
 
-    if (type.startsWith('tournament') || tournamentId.isNotEmpty) {
-      final target = tournamentId.isNotEmpty ? tournamentId : channelName;
-      if (target.isNotEmpty) {
-        await prefs.setString('pending_tournament_route', target);
-      }
-    } else if (channelName.isNotEmpty && partnerId.isNotEmpty) {
+    if (isChat) {
       final effectiveChannel = partnerId.isNotEmpty ? 'friend-chat-$partnerId' : channelName;
       await prefs.setString('pending_chat_route', json.encode({
         'channelName': effectiveChannel,
@@ -81,10 +92,22 @@ Future<void> saveAndRouteNotificationPayload(Map<String, dynamic> data) async {
         'partnerUsername': '',
         'partnerAvatar': partnerAvatar,
       }));
-    } else if (type == 'withdrawal' || type == 'reward') {
+    } else if (isTournament) {
+      final target = rawTournamentId.isNotEmpty && rawTournamentId != 'hub' ? rawTournamentId : 'hub';
+      await prefs.setString('pending_tournament_route', target);
+    } else if (isWallet) {
       await prefs.setString('pending_general_route', '/wallet');
-    } else if (type == 'referral') {
+    } else if (isReferral) {
       await prefs.setString('pending_general_route', '/my_network');
+    } else if (isGames) {
+      await prefs.setString('pending_general_route', '/games');
+    } else if (isScratch) {
+      await prefs.setString('pending_general_route', '/home/scratch_win');
+    } else if (isOffers) {
+      await prefs.setString('pending_general_route', '/home/complete_offers');
+    } else {
+      // Normal/general notification -> Home
+      await prefs.setString('pending_general_route', '/home');
     }
 
     // Try immediate navigation if root navigator is active and not on splash
@@ -96,31 +119,53 @@ Future<void> saveAndRouteNotificationPayload(Map<String, dynamic> data) async {
       } catch (_) {}
 
       if (currentPath != null && currentPath != '/splash') {
-        if (type.startsWith('tournament') || tournamentId.isNotEmpty) {
-          final target = tournamentId.isNotEmpty ? tournamentId : channelName;
-          if (target.isNotEmpty) {
-            context.push('/tournaments/$target');
-            await prefs.remove('pending_tournament_route');
-            return;
+        if (isChat) {
+          if (partnerId.isNotEmpty) {
+            final effectiveChannel = 'friend-chat-$partnerId';
+            context.push('/playground/studio', extra: {
+              'channelName': effectiveChannel,
+              'agoraToken': effectiveChannel,
+              'partnerId': partnerId,
+              'partnerName': partnerName,
+              'partnerUsername': '',
+              'partnerAvatar': partnerAvatar,
+            });
+          } else {
+            context.push('/playground/friends');
           }
-        } else if (channelName.isNotEmpty && partnerId.isNotEmpty) {
-          final effectiveChannel = partnerId.isNotEmpty ? 'friend-chat-$partnerId' : channelName;
-          context.push('/playground/studio', extra: {
-            'channelName': effectiveChannel,
-            'agoraToken': effectiveChannel,
-            'partnerId': partnerId,
-            'partnerName': partnerName,
-            'partnerUsername': '',
-            'partnerAvatar': partnerAvatar,
-          });
           await prefs.remove('pending_chat_route');
           return;
-        } else if (type == 'withdrawal' || type == 'reward') {
+        } else if (isTournament) {
+          if (rawTournamentId.isNotEmpty && rawTournamentId != 'hub') {
+            context.push('/tournaments/$rawTournamentId');
+          } else {
+            context.push('/tournaments');
+          }
+          await prefs.remove('pending_tournament_route');
+          return;
+        } else if (isWallet) {
           context.push('/wallet');
           await prefs.remove('pending_general_route');
           return;
-        } else if (type == 'referral') {
+        } else if (isReferral) {
           context.push('/my_network');
+          await prefs.remove('pending_general_route');
+          return;
+        } else if (isGames) {
+          context.push('/games');
+          await prefs.remove('pending_general_route');
+          return;
+        } else if (isScratch) {
+          context.push('/home/scratch_win');
+          await prefs.remove('pending_general_route');
+          return;
+        } else if (isOffers) {
+          context.push('/home/complete_offers');
+          await prefs.remove('pending_general_route');
+          return;
+        } else {
+          // Normal notification -> go to home
+          context.go('/home');
           await prefs.remove('pending_general_route');
           return;
         }
@@ -273,12 +318,24 @@ Future<void> _showLocalNotification(RemoteMessage message) async {
   
   final details = NotificationDetails(android: androidDetails);
   
+  final isChat = message.data['type'] == 'playground_chat' ||
+      message.data['type'] == 'chat' ||
+      senderId != null ||
+      message.data['channelName']?.toString().startsWith('private-chat-') == true;
+
+  final isTournament = !isChat &&
+      (message.data['type']?.toString().toLowerCase().startsWith('tournament') == true ||
+          (message.data['tournamentId'] != null && message.data['tournamentId'].toString().isNotEmpty));
+
+  final rawTournamentId = isTournament ? (message.data['tournamentId']?.toString().trim() ?? '') : '';
+
   final payloadData = json.encode({
     'channelName': message.data['channelName'] ?? '',
-    'partnerId': senderId ?? '',
-    'partnerName': title,
-    'tournamentId': message.data['tournamentId'] ?? message.data['channelName'] ?? '',
-    'type': message.data['type'] ?? '',
+    'partnerId': senderId ?? message.data['partnerId'] ?? '',
+    'partnerName': message.data['partnerName'] ?? title.replaceAll(RegExp(r'Message from\s*', caseSensitive: false), '').trim(),
+    'senderAvatar': message.data['senderAvatar'] ?? message.data['partnerAvatar'] ?? '',
+    'tournamentId': rawTournamentId,
+    'type': isChat ? 'playground_chat' : (isTournament ? 'tournament' : (message.data['type'] ?? 'alert')),
   });
 
   await localNotifications.show(
@@ -322,8 +379,7 @@ Future<void> _initializeServices() async {
   try {
     tz.initializeTimeZones();
 
-    // Pass all Flutter framework errors to Crashlytics
-    FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+    // Register local notifications & FCM listeners
     PlatformDispatcher.instance.onError = (error, stack) {
       FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
       return true;
@@ -396,6 +452,16 @@ Future<void> _initializeServices() async {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
+  // Modern Edge-to-Edge display compliance (Android 15+)
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+    ),
+  );
+
   await Firebase.initializeApp();
   await _initializeServices();
   
@@ -407,7 +473,45 @@ void main() async {
     return;
   }
 
-  FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+  FlutterError.onError = (FlutterErrorDetails details) {
+    final errStr = details.exceptionAsString();
+    final lib = details.library ?? '';
+    final isRecoverableNetworkOrMedia =
+        lib.contains('image resource service') ||
+        errStr.contains('SocketException') ||
+        errStr.contains('HandshakeException') ||
+        errStr.contains('HttpException') ||
+        errStr.contains('ClientException') ||
+        errStr.contains('NetworkImageLoadException') ||
+        errStr.contains('Failed to load font') ||
+        errStr.contains('CERTIFICATE_VERIFY_FAILED') ||
+        errStr.contains('Connection timed out');
+
+    if (isRecoverableNetworkOrMedia) {
+      FirebaseCrashlytics.instance.recordFlutterError(details, fatal: false);
+    } else {
+      FirebaseCrashlytics.instance.recordFlutterFatalError(details);
+    }
+  };
+
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    final errStr = error.toString();
+    final isNonFatalPlatformOrNetwork =
+        errStr.contains('SocketException') ||
+        errStr.contains('HandshakeException') ||
+        errStr.contains('HttpException') ||
+        errStr.contains('ClientException') ||
+        errStr.contains('TimeoutException') ||
+        errStr.contains('AdShowError') ||
+        errStr.contains('Failed to load font');
+
+    FirebaseCrashlytics.instance.recordError(
+      error,
+      stack,
+      fatal: !isNonFatalPlatformOrNetwork,
+    );
+    return true;
+  };
   
   unawaited(AdService.instance.initialize());
 

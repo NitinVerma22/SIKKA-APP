@@ -109,7 +109,13 @@ class _TournamentGamesScreenState extends ConsumerState<TournamentGamesScreen> {
         centerTitle: true,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF1E293B), size: 20),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/tournaments');
+            }
+          },
         ),
         title: Text(
           'Arena Games 🎮',
@@ -190,7 +196,13 @@ class _TournamentGamesScreenState extends ConsumerState<TournamentGamesScreen> {
                       ),
                       const SizedBox(height: 24),
                       ElevatedButton(
-                        onPressed: () => context.pop(),
+                        onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/tournaments');
+            }
+          },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFFD97706),
                           foregroundColor: Colors.white,
@@ -292,7 +304,13 @@ class _TournamentGamesScreenState extends ConsumerState<TournamentGamesScreen> {
                         width: double.infinity,
                         height: 46,
                         child: OutlinedButton(
-                          onPressed: () => context.pop(),
+                          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/tournaments');
+            }
+          },
                           style: OutlinedButton.styleFrom(
                             foregroundColor: const Color(0xFF5B1FE6),
                             side: const BorderSide(color: Color(0xFF5B1FE6), width: 1.5),

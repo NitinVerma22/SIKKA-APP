@@ -114,14 +114,19 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     setState(() => _isLoading = true);
     final result = await _authService.resetPassword(newPassword: newPassword);
     
+    if (!mounted) return;
     setState(() => _isLoading = false);
 
-    if (result['success'] == true && mounted) {
+    if (result['success'] == true) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Password reset successfully!')),
       );
-      context.pop(); // Go back to login
-    } else if (mounted) {
+      if (context.canPop()) {
+        context.pop(); // Go back to login
+      } else {
+        context.go('/login');
+      }
+    } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(result['error'] ?? 'Failed to reset password')),
       );

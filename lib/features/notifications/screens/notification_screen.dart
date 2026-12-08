@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:go_router/go_router.dart';
 import 'package:sikkaplay/core/constants/app_colors.dart';
 import 'package:sikkaplay/features/notifications/providers/notification_provider.dart';
+import 'package:sikkaplay/features/playground/services/playground_service.dart';
 
 class NotificationScreen extends ConsumerWidget {
   const NotificationScreen({super.key});
@@ -92,19 +94,127 @@ class NotificationScreen extends ConsumerWidget {
   }
 }
 
-class _NotificationTile extends StatelessWidget {
+class _NotificationTile extends ConsumerWidget {
   final NotificationItem item;
   final NotificationNotifier notifier;
 
   const _NotificationTile({required this.item, required this.notifier});
 
+  void _handleTileTap(BuildContext context, WidgetRef ref) {
+    final type = item.type.toLowerCase();
+    final title = item.title.toLowerCase();
+    final body = item.body.toLowerCase();
+
+    // 1. Chat & Messages: Open specific friend's chat if matched, or Friends portal
+    if (type == 'playground_chat' ||
+        type == 'chat' ||
+        title.contains('message') ||
+        body.contains('message') ||
+        title.contains('chat')) {
+      final friends = ref.read(globalFriendsListProvider);
+      final cleanName = item.title
+          .replaceAll(RegExp(r'Message from\s*', caseSensitive: false), '')
+          .trim();
+
+      dynamic matchedFriend;
+      if (cleanName.isNotEmpty && friends.isNotEmpty) {
+        matchedFriend = friends.firstWhere(
+          (f) =>
+              (f['name']?.toString().toLowerCase() == cleanName.toLowerCase()) ||
+              (f['friendName']?.toString().toLowerCase() == cleanName.toLowerCase()) ||
+              (f['username']?.toString().toLowerCase() == cleanName.toLowerCase()),
+          orElse: () => null,
+        );
+      }
+
+      if (matchedFriend != null) {
+        final partnerId = matchedFriend['id']?.toString() ?? '';
+        final effectiveChannel = 'friend-chat-$partnerId';
+        context.push('/playground/studio', extra: {
+          'channelName': effectiveChannel,
+          'agoraToken': effectiveChannel,
+          'partnerId': partnerId,
+          'partnerName': matchedFriend['name'] ?? matchedFriend['friendName'] ?? cleanName,
+          'partnerUsername': matchedFriend['username'] ?? '',
+          'partnerAvatar': matchedFriend['avatarUrl'] ?? '',
+        });
+      } else {
+        context.push('/playground/friends');
+      }
+      return;
+    }
+
+    // 2. Friend Requests & Acceptances
+    if (type == 'friend_request' || type == 'friend_accept' || title.contains('friend')) {
+      context.push('/playground/friends');
+      return;
+    }
+
+    // 3. Tournaments
+    if (type.startsWith('tournament') || title.contains('tournament') || body.contains('tournament') || title.contains('tourney')) {
+      context.push('/tournaments');
+      return;
+    }
+
+    // 4. Wallet, Rewards, Withdrawals
+    if (type == 'withdrawal' ||
+        type == 'reward' ||
+        type == 'wallet' ||
+        title.contains('withdraw') ||
+        title.contains('wallet') ||
+        body.contains('credited') ||
+        body.contains('coins')) {
+      context.push('/wallet');
+      return;
+    }
+
+    // 5. Referral & My Network
+    if (type == 'referral' ||
+        type == 'network' ||
+        title.contains('refer') ||
+        body.contains('referral') ||
+        body.contains('team') ||
+        body.contains('invite')) {
+      context.push('/my_network');
+      return;
+    }
+
+    // 6. Scratch & Win
+    if (title.contains('scratch') || body.contains('scratch')) {
+      context.push('/home/scratch_win');
+      return;
+    }
+
+    // 7. Complete Offers
+    if (title.contains('offer') || body.contains('offer') || title.contains('cpalead') || body.contains('cpalead')) {
+      context.push('/home/complete_offers');
+      return;
+    }
+
+    // 8. Games & Spin Wheel
+    if (type == 'game' || title.contains('spin') || body.contains('spin') || title.contains('game')) {
+      context.push('/games');
+      return;
+    }
+
+    // 9. Daily Code
+    if (title.contains('daily code') || body.contains('daily code')) {
+      context.push('/home/daily_code');
+      return;
+    }
+
+    // 10. Normal / General / System Alert -> Home Screen
+    context.go('/home');
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return GestureDetector(
       onTap: () {
         if (!item.isRead) {
           notifier.markAsRead(item.id);
         }
+        _handleTileTap(context, ref);
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),

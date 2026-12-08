@@ -54,11 +54,15 @@ class _MathRushScreenState extends ConsumerState<MathRushScreen>
   String _difficulty = 'easy';
   String _selectedDifficultyMode = 'default';
   int _questionTimeMax = 4;
+  ActiveTournamentNotifier? _activeTournamentNotifier;
+  HomeNotifier? _homeNotifier;
 
   @override
   void initState() {
     super.initState();
     GameAudio.init();
+    _activeTournamentNotifier = ref.read(activeTournamentIdProvider.notifier);
+    _homeNotifier = ref.read(homeProvider.notifier);
 
     _timerController = AnimationController(
       vsync: this,
@@ -410,10 +414,14 @@ class _MathRushScreenState extends ConsumerState<MathRushScreen>
 
     _gameTimer?.cancel();
     _gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || _isPaused) return;
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_isPaused) return;
       _elapsedSeconds++;
       if (_elapsedSeconds > 0 && _elapsedSeconds % 60 == 0) {
-        ref.read(homeProvider.notifier).incrementGamesTime();
+        _homeNotifier?.incrementGamesTime();
       }
     });
   }
@@ -425,7 +433,11 @@ class _MathRushScreenState extends ConsumerState<MathRushScreen>
     
     _questionTimer?.cancel();
     _questionTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || _isPaused) return;
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_isPaused) return;
       setState(() {
         _questionTimeLeft--;
         if (_questionTimeLeft <= 0) {
@@ -437,10 +449,14 @@ class _MathRushScreenState extends ConsumerState<MathRushScreen>
 
     _gameTimer?.cancel();
     _gameTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || _isPaused) return;
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_isPaused) return;
       _elapsedSeconds++;
       if (_elapsedSeconds > 0 && _elapsedSeconds % 60 == 0) {
-        ref.read(homeProvider.notifier).incrementGamesTime();
+        _homeNotifier?.incrementGamesTime();
       }
     });
   }
@@ -812,25 +828,26 @@ class _MathRushScreenState extends ConsumerState<MathRushScreen>
             });
           }
           WidgetsBinding.instance.addPostFrameCallback((_) async {
+            if (!mounted) return;
+            final userService = ref.read(userServiceProvider);
             final prefs = await SharedPreferences.getInstance();
             await prefs.remove('saved_session_math_rush');
             await prefs.remove('saved_coins_math_rush');
             await prefs.remove('saved_gullak_math_rush');
             await prefs.remove('saved_time_math_rush');
             
-            final session = await ref.read(userServiceProvider).startGameSession('math_rush');
+            final session = await userService.startGameSession('math_rush');
+            if (!mounted) return;
             if (session != null) {
-              if (mounted) {
-                setState(() {
-                  _sessionId = session;
-                });
-              }
+              setState(() {
+                _sessionId = session;
+              });
               await prefs.setString('saved_session_math_rush', session);
               await prefs.setInt('saved_coins_math_rush', 0);
               await prefs.setInt('saved_gullak_math_rush', 0);
               await prefs.setInt('saved_time_math_rush', DateTime.now().millisecondsSinceEpoch);
             } else {
-              if (mounted) {
+              if (Navigator.of(context).canPop()) {
                 Navigator.of(context).pop();
               }
             }
@@ -862,7 +879,13 @@ class _MathRushScreenState extends ConsumerState<MathRushScreen>
   @override
   void dispose() {
     if (widget.isTournament) {
-      ref.read(activeTournamentIdProvider.notifier).clear();
+      TournamentSessionTracker.clear();
+      final notifier = _activeTournamentNotifier;
+      Future.microtask(() {
+        try {
+          notifier?.clear();
+        } catch (_) {}
+      });
     }
     GameAudio.stopAll();
     _questionTimer?.cancel();

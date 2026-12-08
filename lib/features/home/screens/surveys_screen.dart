@@ -131,11 +131,11 @@ class SurveysScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // CPX and Pollfish Premium Partners
+            // CPX, CPAlead and Premium Partners
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: AppSizes.xs),
               child: Text(
-                'Premium Survey Partners',
+                'Premium Offerwalls & Survey Partners',
                 style: TextStyle(
                   fontWeight: FontWeight.w900,
                   fontSize: 16,
@@ -151,7 +151,7 @@ class SurveysScreen extends ConsumerWidget {
                     context,
                     ref,
                     title: 'CPX Research',
-                    subtitle: 'Offers up to 5000+ Coins',
+                    subtitle: 'Surveys up to 5000+ Coins',
                     icon: Icons.analytics_rounded,
                     color: Colors.orange.shade800,
                     coins: 5000,
@@ -162,10 +162,39 @@ class SurveysScreen extends ConsumerWidget {
                   child: _buildPartnerCard(
                     context,
                     ref,
+                    title: 'CPAlead Offerwall',
+                    subtitle: 'Offers up to 50,000+ Coins',
+                    icon: Icons.local_offer_rounded,
+                    color: Colors.deepPurple.shade700,
+                    coins: 50000,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildPartnerCard(
+                    context,
+                    ref,
                     title: 'Pollfish',
                     subtitle: 'Coming soon',
                     icon: Icons.poll_rounded,
                     color: Colors.indigo.shade800,
+                    coins: 0,
+                    isLocked: true,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildPartnerCard(
+                    context,
+                    ref,
+                    title: 'BitLabs',
+                    subtitle: 'Coming soon',
+                    icon: Icons.science_rounded,
+                    color: Colors.blue.shade800,
                     coins: 0,
                     isLocked: true,
                   ),
@@ -179,19 +208,6 @@ class SurveysScreen extends ConsumerWidget {
                   child: _buildPartnerCard(
                     context,
                     ref,
-                    title: 'BitLabs',
-                    subtitle: 'Coming soon',
-                    icon: Icons.science_rounded,
-                    color: Colors.blue.shade800,
-                    coins: 0,
-                    isLocked: true,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildPartnerCard(
-                    context,
-                    ref,
                     title: 'TheoremReach',
                     subtitle: 'Coming soon',
                     icon: Icons.insights_rounded,
@@ -200,6 +216,8 @@ class SurveysScreen extends ConsumerWidget {
                     isLocked: true,
                   ),
                 ),
+                const SizedBox(width: 12),
+                const Spacer(),
               ],
             ),
             const SizedBox(height: AppSizes.lg),
@@ -258,6 +276,17 @@ class SurveysScreen extends ConsumerWidget {
             final uri = Uri.parse(url);
             launchUrl(uri, mode: LaunchMode.inAppBrowserView).catchError((e) {
               debugPrint('Error launching CPX Research: $e');
+              return false;
+            });
+          } else if (title == 'CPAlead Offerwall') {
+            final userState = ref.read(userProvider);
+            final userData = userState.userData ?? {};
+            final userId = userData['id']?.toString() ?? userData['_id']?.toString() ?? 'guest';
+            
+            final url = "https://www.cdndn.com/wall/f4a8?subid=$userId";
+            final uri = Uri.parse(url);
+            launchUrl(uri, mode: LaunchMode.inAppBrowserView).catchError((e) {
+              debugPrint('Error launching CPAlead Offerwall: $e');
               return false;
             });
           } else {
