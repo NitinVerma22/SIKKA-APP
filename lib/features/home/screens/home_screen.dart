@@ -619,75 +619,101 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         onTap: () => AppNavigator.push(context, ref, '/games'),
                       ),
 
-                      // 3. Complete Offers
-                      _buildNewGridCard(
-                        title: 'Complete Offers',
-                        subtitleWidget: RichText(
-                          maxLines: 4,
-                          text: const TextSpan(
-                            style: TextStyle(fontSize: 13, color: Colors.black54, fontWeight: FontWeight.w500, height: 1.1),
-                            children: [
-                              TextSpan(text: 'Win upto\n'),
-                              TextSpan(text: '50000\nCoins\n', style: TextStyle(color: Color(0xFFF57C00), fontWeight: FontWeight.w900, fontSize: 22)),
-                              TextSpan(text: 'per day', style: TextStyle(fontSize: 11)),
-                            ],
+                      // 3. Complete Offers (AdScaleX Offerwall - Admin Controlled)
+                      if (configState.config?['isAdscalexEnabled'] ?? true)
+                        _buildNewGridCard(
+                          title: 'Complete Offers',
+                          subtitleWidget: RichText(
+                            maxLines: 4,
+                            text: const TextSpan(
+                              style: TextStyle(fontSize: 13, color: Colors.black54, fontWeight: FontWeight.w500, height: 1.1),
+                              children: [
+                                TextSpan(text: 'Win upto\n'),
+                                TextSpan(text: '50000\nCoins\n', style: TextStyle(color: Color(0xFFF57C00), fontWeight: FontWeight.w900, fontSize: 22)),
+                                TextSpan(text: 'per day', style: TextStyle(fontSize: 11)),
+                              ],
+                            ),
                           ),
+                          badgeText: 'HIGH REWARDS',
+                          badgeColor: const Color(0xFFFFE0B2).withOpacity(0.6),
+                          badgeTextColor: const Color(0xFFE65100),
+                          bgColor: const Color(0xFFFFF8E1),
+                          buttonGradient: const [Color(0xFFFFA726), Color(0xFFF57C00)],
+                          buttonText: 'Lets Go',
+                          imageWidget: Image.asset('assets/images/home_cards/offers.png'),
+                          onTap: () {
+                            if (_isAdScaleXOpening) return;
+                            setState(() {
+                              _isAdScaleXOpening = true;
+                            });
+                            final userState = ref.read(userProvider);
+                            final configState = ref.read(appConfigProvider);
+                            final userId = userState.userData?['id']?.toString() ??
+                                userState.userData?['_id']?.toString() ??
+                                '';
+                            final remoteAppKey = configState.config?['adScaleXAppKey'] ??
+                                configState.config?['adscalexAppKey'];
+                            final appKey = remoteAppKey?.toString() ??
+                                'psk_NfPTjRGS0a5f6vcljv0ScBZohLYIxOFsdfCRE9kfrtQ';
+
+                            AdScaleXOfferwallService.openOfferwall(context, userId, appKey)
+                                .whenComplete(() {
+                              if (mounted) {
+                                setState(() {
+                                  _isAdScaleXOpening = false;
+                                });
+                              }
+                            });
+                          },
                         ),
-                        badgeText: 'HIGH REWARDS',
-                        badgeColor: const Color(0xFFFFE0B2).withOpacity(0.6),
-                        badgeTextColor: const Color(0xFFE65100),
-                        bgColor: const Color(0xFFFFF8E1),
-                        buttonGradient: const [Color(0xFFFFA726), Color(0xFFF57C00)],
-                        buttonText: 'Lets Go',
-                        imageWidget: Image.asset('assets/images/home_cards/offers.png'),
-                        onTap: () {
-                          if (_isAdScaleXOpening) return;
-                          setState(() {
-                            _isAdScaleXOpening = true;
-                          });
-                          final userState = ref.read(userProvider);
-                          final configState = ref.read(appConfigProvider);
-                          final userId = userState.userData?['id']?.toString() ??
-                              userState.userData?['_id']?.toString() ??
-                              '';
-                          final remoteAppKey = configState.config?['adScaleXAppKey'] ??
-                              configState.config?['adscalexAppKey'];
-                          final appKey = remoteAppKey?.toString() ??
-                              'psk_NfPTjRGS0a5f6vcljv0ScBZohLYIxOFsdfCRE9kfrtQ';
 
-                          AdScaleXOfferwallService.openOfferwall(context, userId, appKey)
-                              .whenComplete(() {
-                            if (mounted) {
-                              setState(() {
-                                _isAdScaleXOpening = false;
-                              });
-                            }
-                          });
-                        },
-                      ),
-
-                      // 4. Complete Surveys
-                      _buildNewGridCard(
-                        title: 'Complete Surveys',
-                        subtitleWidget: RichText(
-                          maxLines: 4,
-                          text: const TextSpan(
-                            style: TextStyle(fontSize: 13, color: Colors.black54, fontWeight: FontWeight.w500),
-                            children: [
-                              TextSpan(text: 'Earn upto\n'),
-                              TextSpan(text: '5000\nCoins', style: TextStyle(color: Color(0xFF7B1FA2), fontWeight: FontWeight.w900, fontSize: 22)),
-                            ],
+                      // 4. Complete Surveys (Admin Controlled)
+                      if (configState.config?['isSurveysEnabled'] ?? true)
+                        _buildNewGridCard(
+                          title: 'Complete Surveys',
+                          subtitleWidget: RichText(
+                            maxLines: 4,
+                            text: const TextSpan(
+                              style: TextStyle(fontSize: 13, color: Colors.black54, fontWeight: FontWeight.w500),
+                              children: [
+                                TextSpan(text: 'Earn upto\n'),
+                                TextSpan(text: '5000\nCoins', style: TextStyle(color: Color(0xFF7B1FA2), fontWeight: FontWeight.w900, fontSize: 22)),
+                              ],
+                            ),
                           ),
+                          badgeText: 'POPULAR',
+                          badgeColor: const Color(0xFFE1BEE7).withOpacity(0.6),
+                          badgeTextColor: const Color(0xFF6A1B9A),
+                          bgColor: const Color(0xFFF3E5F5),
+                          buttonGradient: const [Color(0xFFAB47BC), Color(0xFF8E24AA)],
+                          buttonText: 'Lets Go',
+                          imageWidget: Image.asset('assets/images/home_cards/surveys.png'),
+                          onTap: () => AppNavigator.push(context, ref, '/home/surveys'),
                         ),
-                        badgeText: 'POPULAR',
-                        badgeColor: const Color(0xFFE1BEE7).withOpacity(0.6),
-                        badgeTextColor: const Color(0xFF6A1B9A),
-                        bgColor: const Color(0xFFF3E5F5),
-                        buttonGradient: const [Color(0xFFAB47BC), Color(0xFF8E24AA)],
-                        buttonText: 'Lets Go',
-                        imageWidget: Image.asset('assets/images/home_cards/surveys.png'),
-                        onTap: () => AppNavigator.push(context, ref, '/home/surveys'),
-                      ),
+
+                      // Optional Tapjoy Offerwall Card (Admin Controlled)
+                      if (configState.config?['isTapjoyOfferwallEnabled'] ?? false)
+                        _buildNewGridCard(
+                          title: 'App Install\nOffers',
+                          subtitleWidget: RichText(
+                            maxLines: 4,
+                            text: const TextSpan(
+                              style: TextStyle(fontSize: 13, color: Colors.black54, fontWeight: FontWeight.w500),
+                              children: [
+                                TextSpan(text: 'Win upto\n'),
+                                TextSpan(text: '25000\nCoins', style: TextStyle(color: Color(0xFF0284C7), fontWeight: FontWeight.w900, fontSize: 22)),
+                              ],
+                            ),
+                          ),
+                          badgeText: 'TAPJOY',
+                          badgeColor: const Color(0xFFBAE6FD).withOpacity(0.6),
+                          badgeTextColor: const Color(0xFF0369A1),
+                          bgColor: const Color(0xFFF0F9FF),
+                          buttonGradient: const [Color(0xFF38BDF8), Color(0xFF0284C7)],
+                          buttonText: 'Lets Go',
+                          imageWidget: Image.asset('assets/images/home_cards/offers.png'),
+                          onTap: () => AppNavigator.push(context, ref, '/home/app_install'),
+                        ),
 
                       // 5. Spin Wheel
                       _buildNewGridCard(

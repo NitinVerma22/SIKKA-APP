@@ -33,11 +33,15 @@ class _CompleteOffersScreenState extends ConsumerState<CompleteOffersScreen> {
   }
 
   void _openCpaLead(String userId) {
+    final config = ref.read(appConfigProvider).config;
+    if ((config?['isCpaleadEnabled'] ?? false) != true) return;
     final effectiveUserId = userId.isNotEmpty ? userId : 'guest';
     _launchOfferwallUrl('https://www.cdndn.com/wall/f4a8?subid=$effectiveUserId');
   }
 
   void _openPixyLabs(String userId) {
+    final config = ref.read(appConfigProvider).config;
+    if ((config?['isPixyLabsEnabled'] ?? true) != true) return;
     final effectiveUserId = userId.isNotEmpty ? userId : 'guest';
     _launchOfferwallUrl('https://offerwall.pixylabs.co?pid=662&uid=$effectiveUserId');
   }
@@ -71,6 +75,36 @@ class _CompleteOffersScreenState extends ConsumerState<CompleteOffersScreen> {
 
     final videoUrl = (configState.config?['completeOffersYoutubeUrl'] as String?)?.trim() ??
         'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+
+    final bool isPixyLabsEnabled = configState.config?['isPixyLabsEnabled'] ?? true;
+    final bool isCpaleadEnabled = configState.config?['isCpaleadEnabled'] ?? false;
+
+    final List<Widget> offerwallCards = [
+      if (isPixyLabsEnabled)
+        _buildOfferwallGridCard(
+          title: 'PixyLabs',
+          subtitle: isHindi
+              ? 'नए ट्रेंडिंग गेम्स और टास्क'
+              : 'Trending app & game tasks',
+          logoPath: 'assets/images/pixylabs_icon.png',
+          fallbackIcon: Icons.workspace_premium_rounded,
+          accentColor: const Color(0xFF0D9488),
+          coinsText: '+20000',
+          onTap: () => _openPixyLabs(userId),
+        ),
+      if (isCpaleadEnabled)
+        _buildOfferwallGridCard(
+          title: 'CPAlead',
+          subtitle: isHindi
+              ? 'इंस्टेंट रिवार्ड और ऐप्स ऑफ़र'
+              : 'Instant apps & high rewards',
+          logoPath: 'assets/images/cpalead_icon.png',
+          fallbackIcon: Icons.flash_on_rounded,
+          accentColor: const Color(0xFF7C3AED),
+          coinsText: '+50000',
+          onTap: () => _openCpaLead(userId),
+        ),
+    ];
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -163,41 +197,53 @@ class _CompleteOffersScreenState extends ConsumerState<CompleteOffersScreen> {
             ),
             const SizedBox(height: 12),
 
-            // 3. CPAlead & PixyLabs Offerwall Grid Cards
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _buildOfferwallGridCard(
-                      title: 'CPAlead',
-                      subtitle: isHindi
-                          ? 'इंस्टेंट रिवार्ड और ऐप्स ऑफ़र'
-                          : 'Instant apps & high rewards',
-                      logoPath: 'assets/images/cpalead_icon.png',
-                      fallbackIcon: Icons.flash_on_rounded,
-                      accentColor: const Color(0xFF7C3AED),
-                      coinsText: '+50000',
-                      onTap: () => _openCpaLead(userId),
+            // 3. Offerwall Grid Cards (Controlled dynamically from Admin Settings)
+            if (offerwallCards.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.borderLight),
+                ),
+                child: Column(
+                  children: [
+                    const Icon(Icons.lock_clock_rounded, color: Color(0xFF94A3B8), size: 36),
+                    const SizedBox(height: 10),
+                    Text(
+                      isHindi
+                          ? 'अभी कोई ऑफ़रवॉल सक्रिय नहीं है। कृपया बाद में पुनः देखें।'
+                          : 'No offerwalls are active right now. Please check back later.',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.outfit(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF64748B),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildOfferwallGridCard(
-                      title: 'PixyLabs',
-                      subtitle: isHindi
-                          ? 'नए ट्रेंडिंग गेम्स और टास्क'
-                          : 'Trending app & game tasks',
-                      logoPath: 'assets/images/pixylabs_icon.png',
-                      fallbackIcon: Icons.workspace_premium_rounded,
-                      accentColor: const Color(0xFF0D9488),
-                      coinsText: '+20000',
-                      onTap: () => _openPixyLabs(userId),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
+              )
+            else if (offerwallCards.length == 1)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: offerwallCards.first),
+                  ],
+                ),
+              )
+            else
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: offerwallCards[0]),
+                    const SizedBox(width: 12),
+                    Expanded(child: offerwallCards[1]),
+                  ],
+                ),
               ),
-            ),
             const SizedBox(height: 24),
 
             // 4. Video Tutorial Section (Heading & Controls)

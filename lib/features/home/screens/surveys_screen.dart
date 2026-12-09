@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sikkaplay/core/constants/app_colors.dart';
 import 'package:sikkaplay/core/constants/app_sizes.dart';
+import 'package:sikkaplay/core/config/config_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:sikkaplay/features/home/controllers/home_controller.dart';
 import 'package:sikkaplay/features/profile/controllers/user_controller.dart';
@@ -111,6 +112,70 @@ class SurveysScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final configState = ref.watch(appConfigProvider);
+    final bool isCpxEnabled = configState.config?['isCpxEnabled'] ?? true;
+
+    final List<Widget> partnerCards = [
+      if (isCpxEnabled)
+        _buildPartnerCard(
+          context,
+          ref,
+          title: 'CPX Research',
+          subtitle: 'Surveys up to 5000+ Coins',
+          icon: Icons.analytics_rounded,
+          color: Colors.orange.shade800,
+          coins: 5000,
+        ),
+      _buildPartnerCard(
+        context,
+        ref,
+        title: 'Pollfish',
+        subtitle: 'Coming soon',
+        icon: Icons.poll_rounded,
+        color: Colors.indigo.shade800,
+        coins: 0,
+        isLocked: true,
+      ),
+      _buildPartnerCard(
+        context,
+        ref,
+        title: 'BitLabs',
+        subtitle: 'Coming soon',
+        icon: Icons.science_rounded,
+        color: Colors.blue.shade800,
+        coins: 0,
+        isLocked: true,
+      ),
+      _buildPartnerCard(
+        context,
+        ref,
+        title: 'TheoremReach',
+        subtitle: 'Coming soon',
+        icon: Icons.insights_rounded,
+        color: Colors.teal.shade800,
+        coins: 0,
+        isLocked: true,
+      ),
+    ];
+
+    final List<Widget> partnerRows = [];
+    for (int i = 0; i < partnerCards.length; i += 2) {
+      final first = partnerCards[i];
+      final second = (i + 1 < partnerCards.length) ? partnerCards[i + 1] : null;
+      partnerRows.add(
+        Row(
+          children: [
+            Expanded(child: first),
+            const SizedBox(width: 12),
+            if (second != null) Expanded(child: second) else const Spacer(),
+          ],
+        ),
+      );
+      if (i + 2 < partnerCards.length) {
+        partnerRows.add(const SizedBox(height: 12));
+      }
+    }
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -131,11 +196,11 @@ class SurveysScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // CPX, CPAlead and Premium Partners
+            // CPX Research and Upcoming Survey Partners
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: AppSizes.xs),
               child: Text(
-                'Premium Offerwalls & Survey Partners',
+                'Survey Partners',
                 style: TextStyle(
                   fontWeight: FontWeight.w900,
                   fontSize: 16,
@@ -144,82 +209,7 @@ class SurveysScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildPartnerCard(
-                    context,
-                    ref,
-                    title: 'CPX Research',
-                    subtitle: 'Surveys up to 5000+ Coins',
-                    icon: Icons.analytics_rounded,
-                    color: Colors.orange.shade800,
-                    coins: 5000,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildPartnerCard(
-                    context,
-                    ref,
-                    title: 'CPAlead Offerwall',
-                    subtitle: 'Offers up to 50,000+ Coins',
-                    icon: Icons.local_offer_rounded,
-                    color: Colors.deepPurple.shade700,
-                    coins: 50000,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildPartnerCard(
-                    context,
-                    ref,
-                    title: 'Pollfish',
-                    subtitle: 'Coming soon',
-                    icon: Icons.poll_rounded,
-                    color: Colors.indigo.shade800,
-                    coins: 0,
-                    isLocked: true,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildPartnerCard(
-                    context,
-                    ref,
-                    title: 'BitLabs',
-                    subtitle: 'Coming soon',
-                    icon: Icons.science_rounded,
-                    color: Colors.blue.shade800,
-                    coins: 0,
-                    isLocked: true,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildPartnerCard(
-                    context,
-                    ref,
-                    title: 'TheoremReach',
-                    subtitle: 'Coming soon',
-                    icon: Icons.insights_rounded,
-                    color: Colors.teal.shade800,
-                    coins: 0,
-                    isLocked: true,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Spacer(),
-              ],
-            ),
+            ...partnerRows,
             const SizedBox(height: AppSizes.lg),
 
 
@@ -276,17 +266,6 @@ class SurveysScreen extends ConsumerWidget {
             final uri = Uri.parse(url);
             launchUrl(uri, mode: LaunchMode.inAppBrowserView).catchError((e) {
               debugPrint('Error launching CPX Research: $e');
-              return false;
-            });
-          } else if (title == 'CPAlead Offerwall') {
-            final userState = ref.read(userProvider);
-            final userData = userState.userData ?? {};
-            final userId = userData['id']?.toString() ?? userData['_id']?.toString() ?? 'guest';
-            
-            final url = "https://www.cdndn.com/wall/f4a8?subid=$userId";
-            final uri = Uri.parse(url);
-            launchUrl(uri, mode: LaunchMode.inAppBrowserView).catchError((e) {
-              debugPrint('Error launching CPAlead Offerwall: $e');
               return false;
             });
           } else {
